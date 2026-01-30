@@ -106,12 +106,17 @@ function createWindow() {
       webSecurity: false, // Necessary to play local video files directly
       sandbox: false,     // Allow preload to use Node fs/path
     },
+    icon: path.join(__dirname, 'public', 'icons', 'icon.png'),
   });
 
   createMenu(win);
 
-  // During development, load the Vite dev server
-  win.loadURL('http://localhost:5173');
+  // Load either dev server or built files
+  if (process.env.NODE_ENV === 'development' || !app.isPackaged) {
+    win.loadURL('http://localhost:5173');
+  } else {
+    win.loadFile(path.join(__dirname, 'dist-electron/index.html'));
+  }
   
   // Listen for the ready-to-show event and check fullscreen preference
   win.webContents.on('did-finish-load', () => {
@@ -121,6 +126,8 @@ function createWindow() {
       if (shouldStartFullscreen) {
         win.setFullScreen(true);
       }
+    }).catch(() => {
+      // Ignore localStorage errors in production
     });
   });
 }
