@@ -1,7 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
+import ffmpegPath from 'ffmpeg-static';
 
+const execAsync = promisify(exec);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function createMenu(win) {
@@ -40,6 +44,16 @@ function createMenu(win) {
       ]
     },
     {
+      label: 'Edit',
+      submenu: [
+        {
+          label: 'Preferences...',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => win.webContents.send('menu:preferences')
+        }
+      ]
+    },
+    {
       label: 'View',
       submenu: [
         { role: 'reload' },
@@ -51,6 +65,15 @@ function createMenu(win) {
         { role: 'zoomOut' },
         { type: 'separator' },
         { role: 'togglefullscreen' }
+      ]
+    },
+    {
+      label: 'Tools',
+      submenu: [
+        {
+          label: 'Convert File...',
+          click: () => win.webContents.send('menu:convertFile')
+        }
       ]
     },
     {
@@ -89,11 +112,22 @@ function createWindow() {
 
   // During development, load the Vite dev server
   win.loadURL('http://localhost:5173');
+  
+  // Listen for the ready-to-show event and check fullscreen preference
+  win.webContents.on('did-finish-load', () => {
+    win.webContents.executeJavaScript(`
+      localStorage.getItem('nmp-start-fullscreen') === 'true'
+    `).then(shouldStartFullscreen => {
+      if (shouldStartFullscreen) {
+        win.setFullScreen(true);
+      }
+    });
+  });
 }
 
 ipcMain.handle('dialog:openFolder', async () => {
   const result = await dialog.showOpenDialog({
-    properties: ['openDirectory'],
+    properties: ['openDirectory', 'createDirectory', 'promptToCreate', 'showHiddenFiles', 'dontAddToRecent'],
     title: 'Select media folder',
   });
   if (result.canceled || result.filePaths.length === 0) return null;
@@ -102,10 +136,10 @@ ipcMain.handle('dialog:openFolder', async () => {
 
 ipcMain.handle('dialog:openFile', async () => {
   const result = await dialog.showOpenDialog({
-    properties: ['openFile', 'multiSelections'],
+    properties: ['openFile', 'multiSelections', 'showHiddenFiles', 'dontAddToRecent'],
     title: 'Select media file(s)',
     filters: [
-      { name: 'Media', extensions: ['mp4', 'webm', 'mkv', 'png', 'jpg', 'jpeg', 'gif', 'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'] },
+      { name: 'Media', extensions: ['mp4', 'webm', 'mkv', 'gif', 'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'] },
       { name: 'All files', extensions: ['*'] },
     ],
   });
@@ -115,6 +149,29 @@ ipcMain.handle('dialog:openFile', async () => {
 
 ipcMain.handle('file:showInFolder', async (event, filePath) => {
   shell.showItemInFolder(filePath);
+});
+
+ipcMain.handle('dialog:saveFile', async (event, defaultName) => {
+  const result = await dialog.showSaveDialog({
+    title: 'Save converted file',
+    defaultPath: defaultName,
+    filters: [
+      { name: 'Media', extensions: ['mp4', 'webm', 'mkv', 'gif', 'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || !result.filePath) return null;
+  return result.filePath;
+});
+
+ipcMain.handle('file:convert', async (event, inputPath, outputPath) => {
+  try {
+    // Use the bundled ffmpeg binary from ffmpeg-static
+    await execAsync(`"${ffmpegPath}" -i "${inputPath}" "${outputPath}"`);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
 });
 
 app.whenReady().then(createWindow);

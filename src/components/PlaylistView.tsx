@@ -17,6 +17,8 @@ import {
   MoreVertical,
   FolderOpen,
   Music,
+  RefreshCw,
+  Gauge,
 } from 'lucide-react';
 import { toFileUrl } from '../lib/utils';
 import type { MediaItem } from '../electron';
@@ -39,8 +41,10 @@ type PlaylistViewProps = {
   loopMode: LoopMode;
   volume: number;
   isMuted: boolean;
+  playbackSpeed: number;
   onVolumeChange: (volume: number) => void;
   onMutedChange: (muted: boolean) => void;
+  onPlaybackSpeedChange: (speed: number) => void;
   onShuffleToggle: () => void;
   onLoopCycle: () => void;
   onPrev: () => void;
@@ -48,6 +52,7 @@ type PlaylistViewProps = {
   onBack: () => void;
   onSelectIndex: (orderIndex: number) => void;
   onDeleteItem: (mediaIndex: number) => void;
+  onConvertItem: (mediaIndex: number) => void;
   onReorder: (from: number, to: number) => void;
 };
 
@@ -59,8 +64,10 @@ export function PlaylistView({
   loopMode,
   volume: volumeProp,
   isMuted: isMutedProp,
+  playbackSpeed: playbackSpeedProp,
   onVolumeChange,
   onMutedChange,
+  onPlaybackSpeedChange,
   onShuffleToggle,
   onLoopCycle,
   onPrev,
@@ -68,11 +75,13 @@ export function PlaylistView({
   onBack,
   onSelectIndex,
   onDeleteItem,
+  onConvertItem,
   onReorder,
 }: PlaylistViewProps) {
   const currentMediaIndex = playbackOrder[playbackIndex];
   const [dragOverMediaIndex, setDragOverMediaIndex] = useState<number | null>(null);
   const [openMenuIndex, setOpenMenuIndex] = useState<number | null>(null);
+  const [showSpeedMenu, setShowSpeedMenu] = useState(false);
 
   const handleSelectByMediaIndex = useCallback(
     (mediaIndex: number) => {
@@ -121,6 +130,7 @@ export function PlaylistView({
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoContainerRef = useRef<HTMLDivElement>(null);
+  const speedMenuRef = useRef<HTMLDivElement>(null);
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -129,20 +139,34 @@ export function PlaylistView({
   const loopOne = loopMode === 'one' && (current?.type === 'video' || current?.type === 'audio');
 
   useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (speedMenuRef.current && !speedMenuRef.current.contains(e.target as Node)) {
+        setShowSpeedMenu(false);
+      }
+    };
+    if (showSpeedMenu) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showSpeedMenu]);
+
+  useEffect(() => {
     if (current?.type === 'video' && videoRef.current) {
       setCurrentTime(0);
       setDuration(0);
       videoRef.current.volume = volumeProp;
       videoRef.current.muted = isMutedProp;
+      videoRef.current.playbackRate = playbackSpeedProp;
       videoRef.current.play().catch(() => {});
     } else if (current?.type === 'audio' && audioRef.current) {
       setCurrentTime(0);
       setDuration(0);
       audioRef.current.volume = volumeProp;
       audioRef.current.muted = isMutedProp;
+      audioRef.current.playbackRate = playbackSpeedProp;
       audioRef.current.play().catch(() => {});
     }
-  }, [currentMediaIndex, current?.type, volumeProp, isMutedProp]);
+  }, [currentMediaIndex, current?.type]);
 
   useEffect(() => {
     const videoEl = videoRef.current;
@@ -202,7 +226,14 @@ export function PlaylistView({
     const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
     if (el) el.currentTime = t;
     setCurrentTime(t);
-  }, [current]);
+  }, [current?.type]);
+
+  const handleSpeedChange = useCallback((speed: number) => {
+    const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+    if (el) el.playbackRate = speed;
+    onPlaybackSpeedChange(speed);
+    setShowSpeedMenu(false);
+  }, [current?.type, onPlaybackSpeedChange]);
 
   const handleFullscreen = useCallback(() => {
     const container = videoContainerRef.current;
@@ -213,6 +244,108 @@ export function PlaylistView({
       container.requestFullscreen();
     }
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Prevent keyboard shortcuts when typing in input fields
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+
+      switch (e.key) {
+        case 'f':
+        case 'F':
+          e.preventDefault();
+          handleFullscreen();
+          break;
+        case 'm':
+        case 'M':
+          e.preventDefault();
+          handleMuteToggle();
+          break;
+        case ' ':
+          e.preventDefault();
+          handlePlayPause();
+          break;
+        case 'ArrowLeft':
+          e.preventDefault();
+          if (e.shiftKey) {
+            // Shift + Left Arrow: previous video or restart if at first
+            if (playbackIndex > 0 || loopMode === 'list') {
+              onPrev();
+            } else {
+              // At first video with no loop, restart it
+              const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+              if (el) {
+                el.currentTime = 0;
+                setCurrentTime(0);
+              }
+            }
+          } else {
+            // Left Arrow: seek back 5 seconds
+            const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+            if (el) {
+              const newTime = Math.max(0, el.currentTime - 5);
+              el.currentTime = newTime;
+              setCurrentTime(newTime);
+            }
+          }
+          break;
+        case 'ArrowRight':
+          e.preventDefault();
+          if (e.shiftKey) {
+            // Shift + Right Arrow: next video or end if at last
+            if (playbackIndex < playbackOrder.length - 1 || loopMode === 'list') {
+              onNext();
+            } else {
+              // At last video with no loop, skip to end
+              const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+              if (el && el.duration) {
+                el.currentTime = el.duration;
+                setCurrentTime(el.duration);
+              }
+            }
+          } else {
+            // Right Arrow: seek forward 5 seconds
+            const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+            if (el && el.duration) {
+              const newTime = Math.min(el.duration, el.currentTime + 5);
+              el.currentTime = newTime;
+              setCurrentTime(newTime);
+            }
+          }
+          break;
+        case 'ArrowUp':
+          e.preventDefault();
+          {
+            const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+            if (el) {
+              const newVolume = Math.min(1, el.volume + 0.05);
+              el.volume = newVolume;
+              el.muted = newVolume === 0;
+              onVolumeChange(newVolume);
+              onMutedChange(newVolume === 0);
+            }
+          }
+          break;
+        case 'ArrowDown':
+          e.preventDefault();
+          {
+            const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+            if (el) {
+              const newVolume = Math.max(0, el.volume - 0.05);
+              el.volume = newVolume;
+              el.muted = newVolume === 0;
+              onVolumeChange(newVolume);
+              onMutedChange(newVolume === 0);
+            }
+          }
+          break;
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [handleFullscreen, handlePlayPause, handleMuteToggle, onNext, onPrev, current?.type, onVolumeChange, onMutedChange, playbackIndex, playbackOrder.length, loopMode]);
 
   if (!current) return null;
 
@@ -226,7 +359,7 @@ export function PlaylistView({
         <button
           type="button"
           onClick={onBack}
-          className="flex items-center gap-2 rounded-[var(--radius-button)] px-3 py-2 text-foreground-muted transition hover:bg-surface-elevated hover:text-foreground"
+          className="flex items-center gap-2 rounded-(--radius-button) px-3 py-2 text-foreground-muted transition hover:bg-surface-elevated hover:text-foreground"
           aria-label="Back to grid"
         >
           <LayoutGrid className="h-5 w-5" />
@@ -248,7 +381,7 @@ export function PlaylistView({
               <video
                 ref={videoRef}
                 src={src}
-                className="max-h-full max-w-full object-contain"
+                className={isFullscreen ? "h-full w-full object-contain" : "max-h-full max-w-full object-contain"}
                 muted={isMutedProp}
                 loop={loopOne}
                 playsInline
@@ -259,7 +392,7 @@ export function PlaylistView({
                 }}
               />
               <div
-                className={`absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/80 to-transparent p-3 transition-opacity ${
+                className={`absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-linear-to-t from-black/80 to-transparent p-3 transition-opacity ${
                   showControls || isFullscreen ? 'opacity-100' : 'opacity-0'
                 }`}
               >
@@ -281,7 +414,7 @@ export function PlaylistView({
                   >
                     {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
                   </button>
-                  <span className="min-w-[4.5rem] text-xs text-white/90">
+                  <span className="min-w-18 text-xs text-white/90">
                     {formatTime(currentTime)} / {formatTime(duration)}
                   </span>
                   <div className="flex flex-1 items-center gap-1">
@@ -306,6 +439,34 @@ export function PlaylistView({
                       onChange={handleVolumeChange}
                       className="h-1 w-24 max-w-20 cursor-pointer appearance-none rounded-full bg-white/30 accent-primary [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary"
                     />
+                  </div>
+                  <div className="relative" ref={speedMenuRef}>
+                    <button
+                      type="button"
+                      onClick={() => setShowSpeedMenu(!showSpeedMenu)}
+                      className="flex items-center gap-1 rounded px-2 py-1 text-xs text-white transition hover:bg-white/20"
+                      aria-label="Playback speed"
+                    >
+                      <Gauge className="h-4 w-4" />
+                      <span>{playbackSpeedProp}x</span>
+                    </button>
+                    {showSpeedMenu && (
+                      <div className="absolute bottom-full right-0 mb-2 w-32 rounded-md bg-surface-elevated border border-border shadow-lg overflow-hidden">
+                        {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((speed) => (
+                          <button
+                            key={speed}
+                            type="button"
+                            onClick={() => handleSpeedChange(speed)}
+                            className={`flex w-full items-center justify-between px-3 py-2 text-sm transition hover:bg-surface ${
+                              playbackSpeedProp === speed ? 'bg-primary/20 text-primary' : 'text-foreground'
+                            }`}
+                          >
+                            <span>{speed}x</span>
+                            {playbackSpeedProp === speed && <span>✓</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -338,7 +499,7 @@ export function PlaylistView({
                 <p className="text-lg font-medium text-foreground">{current.name}</p>
               </div>
               <div
-                className={`absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/80 to-transparent p-3 transition-opacity ${
+                className={`absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-linear-to-t from-black/80 to-transparent p-3 transition-opacity ${
                   showControls ? 'opacity-100' : 'opacity-0'
                 }`}
               >
@@ -360,7 +521,7 @@ export function PlaylistView({
                   >
                     {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
                   </button>
-                  <span className="min-w-[4.5rem] text-xs text-white/90">
+                  <span className="min-w-18 text-xs text-white/90">
                     {formatTime(currentTime)} / {formatTime(duration)}
                   </span>
                   <div className="flex flex-1 items-center gap-1">
@@ -386,6 +547,34 @@ export function PlaylistView({
                       className="h-1 w-24 max-w-20 cursor-pointer appearance-none rounded-full bg-white/30 accent-primary [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary"
                     />
                   </div>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowSpeedMenu(!showSpeedMenu)}
+                      className="flex items-center gap-1 rounded px-2 py-1 text-xs text-white transition hover:bg-white/20"
+                      aria-label="Playback speed"
+                    >
+                      <Gauge className="h-4 w-4" />
+                      <span>{playbackSpeedProp}x</span>
+                    </button>
+                    {showSpeedMenu && (
+                      <div className="absolute bottom-full right-0 mb-2 w-32 rounded-md bg-surface-elevated border border-border shadow-lg overflow-hidden">
+                        {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((speed) => (
+                          <button
+                            key={speed}
+                            type="button"
+                            onClick={() => handleSpeedChange(speed)}
+                            className={`flex w-full items-center justify-between px-3 py-2 text-sm transition hover:bg-surface ${
+                              playbackSpeedProp === speed ? 'bg-primary/20 text-primary' : 'text-foreground'
+                            }`}
+                          >
+                            <span>{speed}x</span>
+                            {playbackSpeedProp === speed && <span>✓</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </>
@@ -399,7 +588,7 @@ export function PlaylistView({
         </div>
 
         <aside className="flex w-full flex-col gap-2 md:w-56 lg:w-72">
-          <div className="flex items-center gap-1 rounded-[var(--radius-card)] bg-surface p-1">
+          <div className="flex items-center gap-1 rounded-(--radius-card) bg-surface p-1">
             <button
               type="button"
               onClick={onPrev}
@@ -445,7 +634,7 @@ export function PlaylistView({
               )}
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-[var(--radius-card)] bg-surface p-2">
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-(--radius-card) bg-surface p-2">
             <p className="mb-2 text-xs font-medium text-muted">Playlist (drag to reorder)</p>
             <div className="flex flex-col gap-1" onDragLeave={handleDragLeave}>
               {media.map((_, mediaIndex) => (
@@ -469,7 +658,7 @@ export function PlaylistView({
                     onClick={() => handleSelectByMediaIndex(mediaIndex)}
                     className="flex min-w-0 flex-1 items-center gap-2"
                   >
-                    <span className="min-w-[1.25rem] shrink-0 text-muted">{mediaIndex + 1}.</span>
+                    <span className="min-w-5 shrink-0 text-muted">{mediaIndex + 1}.</span>
                     <span className="truncate">{media[mediaIndex].name}</span>
                   </button>
                   <div className="relative shrink-0">
@@ -496,6 +685,18 @@ export function PlaylistView({
                         >
                           <FolderOpen className="h-3.5 w-3.5" />
                           <span>Show in Folder</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onConvertItem(mediaIndex);
+                            setOpenMenuIndex(null);
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span>Convert File...</span>
                         </button>
                         <button
                           type="button"

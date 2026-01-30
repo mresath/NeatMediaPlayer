@@ -5,7 +5,9 @@ const path = require('path');
 contextBridge.exposeInMainWorld('electronAPI', {
   openFolderDialog: () => ipcRenderer.invoke('dialog:openFolder'),
   openFileDialog: () => ipcRenderer.invoke('dialog:openFile'),
+  saveFileDialog: (defaultName) => ipcRenderer.invoke('dialog:saveFile', defaultName),
   showInFolder: (filePath) => ipcRenderer.invoke('file:showInFolder', filePath),
+  convertFile: (inputPath, outputPath) => ipcRenderer.invoke('file:convert', inputPath, outputPath),
   scanFolder: (folderPath) => {
     const files = fs.readdirSync(folderPath);
     return files
@@ -19,14 +21,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onMenuCommand: (callback) => {
     const openFolderHandler = () => callback('openFolder');
     const openFilesHandler = () => callback('openFiles');
+    const convertFileHandler = () => callback('convertFile');
+    const preferencesHandler = () => callback('preferences');
     
     ipcRenderer.on('menu:openFolder', openFolderHandler);
     ipcRenderer.on('menu:openFiles', openFilesHandler);
+    ipcRenderer.on('menu:convertFile', convertFileHandler);
+    ipcRenderer.on('menu:preferences', preferencesHandler);
     
     // Return cleanup function
     return () => {
       ipcRenderer.removeListener('menu:openFolder', openFolderHandler);
       ipcRenderer.removeListener('menu:openFiles', openFilesHandler);
+      ipcRenderer.removeListener('menu:convertFile', convertFileHandler);
+      ipcRenderer.removeListener('menu:preferences', preferencesHandler);
     };
   }
 });

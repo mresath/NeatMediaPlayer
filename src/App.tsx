@@ -13,6 +13,8 @@ import {
   EmptyState,
   MediaGrid,
   PlaylistView,
+  ConvertFileModal,
+  PreferencesModal,
 } from './components';
 
 export default function App() {
@@ -32,6 +34,17 @@ export default function App() {
     const saved = localStorage.getItem('nmp-muted');
     return saved === 'true';
   });
+  const [playbackSpeed, setPlaybackSpeed] = useState(() => {
+    const saved = localStorage.getItem('nmp-playback-speed');
+    return saved ? parseFloat(saved) : 1;
+  });
+  const [startInFullscreen, setStartInFullscreen] = useState(() => {
+    const saved = localStorage.getItem('nmp-start-fullscreen');
+    return saved === 'true';
+  });
+  const [showConvertModal, setShowConvertModal] = useState(false);
+  const [showPreferencesModal, setShowPreferencesModal] = useState(false);
+  const [convertFileInitial, setConvertFileInitial] = useState<MediaItem | null>(null);
 
   useEffect(() => {
     localStorage.setItem('nmp-volume', String(volume));
@@ -40,6 +53,14 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('nmp-muted', String(isMuted));
   }, [isMuted]);
+
+  useEffect(() => {
+    localStorage.setItem('nmp-playback-speed', String(playbackSpeed));
+  }, [playbackSpeed]);
+
+  useEffect(() => {
+    localStorage.setItem('nmp-start-fullscreen', String(startInFullscreen));
+  }, [startInFullscreen]);
 
   const handleSelectFolder = useCallback(async () => {
     if (!window.electronAPI) {
@@ -83,15 +104,20 @@ export default function App() {
 
   useEffect(() => {
     if (window.electronAPI) {
-      const handleMenuCommand = (command: 'openFolder' | 'openFiles') => {
+      const handleMenuCommand = (command: 'openFolder' | 'openFiles' | 'convertFile' | 'preferences') => {
         if (command === 'openFolder') {
           handleSelectFolder();
         } else if (command === 'openFiles') {
           handleOpenFile();
+        } else if (command === 'convertFile') {
+          handleOpenConvertModal();
+        } else if (command === 'preferences') {
+          setShowPreferencesModal(true);
         }
       };
       
       const cleanup = window.electronAPI.onMenuCommand(handleMenuCommand);
+      
       return cleanup;
     }
     // Only run once on mount
@@ -174,6 +200,21 @@ export default function App() {
     setPlaybackOrder((prev) => prev.map((idx) => indexAfterReorder(idx, from, to)));
   }, []);
 
+  const handleOpenConvertModal = useCallback((file: MediaItem | null = null) => {
+    setConvertFileInitial(file);
+    setShowConvertModal(true);
+  }, []);
+
+  const handleCloseConvertModal = useCallback(() => {
+    setShowConvertModal(false);
+    setConvertFileInitial(null);
+  }, []);
+
+  const handleConvertComplete = useCallback((outputPath: string) => {
+    const newItem = pathToMediaItem(outputPath);
+    setMedia((prev) => [...prev, newItem]);
+  }, []);
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <AppHeader
@@ -184,7 +225,7 @@ export default function App() {
 
       <main className="mx-auto max-w-7xl px-6 py-6">
         {error && (
-          <div className="mb-4 rounded-[var(--radius-card)] border border-danger-border bg-danger-bg px-4 py-3 text-danger">
+          <div className="mb-4 rounded-(--radius-card) border border-danger-border bg-danger-bg px-4 py-3 text-danger">
             {error}
           </div>
         )}
@@ -198,6 +239,7 @@ export default function App() {
             media={media}
             onSelectItem={enterPlaylistMode}
             onDeleteItem={handleDeleteItem}
+            onConvertItem={(index) => handleOpenConvertModal(media[index])}
             onReorder={handleReorder}
           />
         )}
@@ -211,8 +253,10 @@ export default function App() {
             loopMode={loopMode}
             volume={volume}
             isMuted={isMuted}
+            playbackSpeed={playbackSpeed}
             onVolumeChange={setVolume}
             onMutedChange={setIsMuted}
+            onPlaybackSpeedChange={setPlaybackSpeed}
             onShuffleToggle={handleShuffleToggle}
             onLoopCycle={handleLoopCycle}
             onPrev={handlePrev}
@@ -220,10 +264,27 @@ export default function App() {
             onBack={exitPlaylistMode}
             onSelectIndex={handleSelectInPlaylist}
             onDeleteItem={handleDeleteItem}
+            onConvertItem={(index) => handleOpenConvertModal(media[index])}
             onReorder={handleReorder}
           />
         )}
       </main>
+
+      {showConvertModal && (
+        <ConvertFileModal
+          initialFile={convertFileInitial}
+          onClose={handleCloseConvertModal}
+          onConvert={handleConvertComplete}
+        />
+      )}
+
+      {showPreferencesModal && (
+        <PreferencesModal
+          startInFullscreen={startInFullscreen}
+          onClose={() => setShowPreferencesModal(false)}
+          onToggleFullscreen={setStartInFullscreen}
+        />
+      )}
     </div>
   );
 }

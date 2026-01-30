@@ -16,7 +16,7 @@ export function AppHeader({ loading, onSelectFolder, onOpenFile }: AppHeaderProp
             type="button"
             onClick={onSelectFolder}
             disabled={loading}
-            className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-medium text-foreground transition hover:bg-primary-hover disabled:opacity-50"
+            className="rounded-(--radius-button) bg-primary px-4 py-2 text-sm font-medium text-foreground transition hover:bg-primary-hover disabled:opacity-50"
           >
             {loading ? 'Loading…' : 'Select folder'}
           </button>
@@ -24,7 +24,7 @@ export function AppHeader({ loading, onSelectFolder, onOpenFile }: AppHeaderProp
             type="button"
             onClick={onOpenFile}
             disabled={loading}
-            className="rounded-[var(--radius-button)] border border-border bg-surface-elevated px-4 py-2 text-sm font-medium text-foreground-muted transition hover:bg-surface hover:text-foreground disabled:opacity-50"
+            className="rounded-(--radius-button) border border-border bg-surface-elevated px-4 py-2 text-sm font-medium text-foreground-muted transition hover:bg-surface hover:text-foreground disabled:opacity-50"
           >
             Open file(s)
           </button>
