@@ -1,0 +1,523 @@
+import { useRef, useEffect, useCallback, useState } from 'react';
+import {
+  Shuffle,
+  Repeat,
+  Repeat1,
+  ChevronLeft,
+  ChevronRight,
+  LayoutGrid,
+  Trash2,
+  GripVertical,
+  Play,
+  Pause,
+  Volume2,
+  VolumeX,
+  Maximize,
+  Minimize,
+  MoreVertical,
+  FolderOpen,
+  Music,
+} from 'lucide-react';
+import { toFileUrl } from '../lib/utils';
+import type { MediaItem } from '../electron';
+import type { LoopMode } from '../types';
+
+function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+const PLAYLIST_DRAG_KEY = 'application/x-nmp-playlist-media-index';
+
+type PlaylistViewProps = {
+  media: MediaItem[];
+  playbackOrder: number[];
+  playbackIndex: number;
+  shuffleOn: boolean;
+  loopMode: LoopMode;
+  volume: number;
+  isMuted: boolean;
+  onVolumeChange: (volume: number) => void;
+  onMutedChange: (muted: boolean) => void;
+  onShuffleToggle: () => void;
+  onLoopCycle: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onBack: () => void;
+  onSelectIndex: (orderIndex: number) => void;
+  onDeleteItem: (mediaIndex: number) => void;
+  onReorder: (from: number, to: number) => void;
+};
+
+export function PlaylistView({
+  media,
+  playbackOrder,
+  playbackIndex,
+  shuffleOn,
+  loopMode,
+  volume: volumeProp,
+  isMuted: isMutedProp,
+  onVolumeChange,
+  onMutedChange,
+  onShuffleToggle,
+  onLoopCycle,
+  onPrev,
+  onNext,
+  onBack,
+  onSelectIndex,
+  onDeleteItem,
+  onReorder,
+}: PlaylistViewProps) {
+  const currentMediaIndex = playbackOrder[playbackIndex];
+  const [dragOverMediaIndex, setDragOverMediaIndex] = useState<number | null>(null);
+  const [openMenuIndex, setOpenMenuIndex] = useState<number | null>(null);
+
+  const handleSelectByMediaIndex = useCallback(
+    (mediaIndex: number) => {
+      const orderIndex = playbackOrder.indexOf(mediaIndex);
+      if (orderIndex >= 0) onSelectIndex(orderIndex);
+    },
+    [playbackOrder, onSelectIndex]
+  );
+
+  const handleDragStart = useCallback((e: React.DragEvent, mediaIndex: number) => {
+    e.dataTransfer.setData(PLAYLIST_DRAG_KEY, String(mediaIndex));
+    e.dataTransfer.effectAllowed = 'move';
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent, mediaIndex: number) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOverMediaIndex(mediaIndex);
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverMediaIndex(null);
+  }, []);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent, dropMediaIndex: number) => {
+      e.preventDefault();
+      setDragOverMediaIndex(null);
+      const from = e.dataTransfer.getData(PLAYLIST_DRAG_KEY);
+      if (from === '') return;
+      const fromIndex = parseInt(from, 10);
+      if (Number.isNaN(fromIndex) || fromIndex === dropMediaIndex) return;
+      onReorder(fromIndex, dropMediaIndex);
+    },
+    [onReorder]
+  );
+
+  const handleShowInFolder = useCallback((mediaIndex: number) => {
+    if (window.electronAPI) {
+      window.electronAPI.showInFolder(media[mediaIndex].path);
+    }
+    setOpenMenuIndex(null);
+  }, [media]);
+
+  const current = media[currentMediaIndex];
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const videoContainerRef = useRef<HTMLDivElement>(null);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [showControls, setShowControls] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const loopOne = loopMode === 'one' && (current?.type === 'video' || current?.type === 'audio');
+
+  useEffect(() => {
+    if (current?.type === 'video' && videoRef.current) {
+      setCurrentTime(0);
+      setDuration(0);
+      videoRef.current.volume = volumeProp;
+      videoRef.current.muted = isMutedProp;
+      videoRef.current.play().catch(() => {});
+    } else if (current?.type === 'audio' && audioRef.current) {
+      setCurrentTime(0);
+      setDuration(0);
+      audioRef.current.volume = volumeProp;
+      audioRef.current.muted = isMutedProp;
+      audioRef.current.play().catch(() => {});
+    }
+  }, [currentMediaIndex, current?.type, volumeProp, isMutedProp]);
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    const audioEl = audioRef.current;
+    const el = current?.type === 'video' ? videoEl : current?.type === 'audio' ? audioEl : null;
+    if (!el) return;
+    const onTimeUpdate = () => setCurrentTime(el.currentTime);
+    const onLoadedMetadata = () => setDuration(el.duration);
+    const onPlay = () => setIsPlaying(true);
+    const onPause = () => setIsPlaying(false);
+    el.addEventListener('timeupdate', onTimeUpdate);
+    el.addEventListener('loadedmetadata', onLoadedMetadata);
+    el.addEventListener('play', onPlay);
+    el.addEventListener('pause', onPause);
+    return () => {
+      el.removeEventListener('timeupdate', onTimeUpdate);
+      el.removeEventListener('loadedmetadata', onLoadedMetadata);
+      el.removeEventListener('play', onPlay);
+      el.removeEventListener('pause', onPause);
+    };
+  }, [currentMediaIndex, current?.type]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  const handlePlayPause = useCallback(() => {
+    const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+    if (!el) return;
+    if (el.paused) el.play().catch(() => {});
+    else el.pause();
+  }, [current?.type]);
+
+  const handleMuteToggle = useCallback(() => {
+    const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+    if (!el) return;
+    const newMuted = !el.muted;
+    el.muted = newMuted;
+    onMutedChange(newMuted);
+  }, [current?.type, onMutedChange]);
+
+  const handleVolumeChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = parseFloat(e.target.value);
+    const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+    if (el) {
+      el.volume = v;
+      el.muted = v === 0;
+      onMutedChange(v === 0);
+    }
+    onVolumeChange(v);
+  }, [current?.type, onVolumeChange, onMutedChange]);
+
+  const handleSeek = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const t = parseFloat(e.target.value);
+    const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
+    if (el) el.currentTime = t;
+    setCurrentTime(t);
+  }, [current]);
+
+  const handleFullscreen = useCallback(() => {
+    const container = videoContainerRef.current;
+    if (!container) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else {
+      container.requestFullscreen();
+    }
+  }, []);
+
+  if (!current) return null;
+
+  const src = toFileUrl(current.path);
+  const canPrev = playbackIndex > 0 || loopMode === 'list';
+  const canNext = playbackIndex < playbackOrder.length - 1 || loopMode === 'list';
+
+  return (
+    <div className="fixed inset-0 z-20 flex flex-col bg-background">
+      <header className="flex shrink-0 items-center justify-between border-b border-border bg-surface/95 px-4 py-2 backdrop-blur">
+        <button
+          type="button"
+          onClick={onBack}
+          className="flex items-center gap-2 rounded-[var(--radius-button)] px-3 py-2 text-foreground-muted transition hover:bg-surface-elevated hover:text-foreground"
+          aria-label="Back to grid"
+        >
+          <LayoutGrid className="h-5 w-5" />
+          <span>Grid</span>
+        </button>
+        <h2 className="truncate text-sm font-medium text-foreground-muted">{current.name}</h2>
+        <div className="w-24" />
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 md:flex-row">
+        <div
+          ref={current.type === 'video' ? videoContainerRef : undefined}
+          className="relative flex flex-1 flex-col items-center justify-center overflow-hidden rounded-xl bg-surface"
+          onMouseEnter={() => (current.type === 'video' || current.type === 'audio') && setShowControls(true)}
+          onMouseLeave={() => (current.type === 'video' || current.type === 'audio') && setShowControls(false)}
+        >
+          {current.type === 'video' ? (
+            <>
+              <video
+                ref={videoRef}
+                src={src}
+                className="max-h-full max-w-full object-contain"
+                muted={isMutedProp}
+                loop={loopOne}
+                playsInline
+                autoPlay
+                onClick={handlePlayPause}
+                onEnded={() => {
+                  if (!loopOne && canNext) onNext();
+                }}
+              />
+              <div
+                className={`absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/80 to-transparent p-3 transition-opacity ${
+                  showControls || isFullscreen ? 'opacity-100' : 'opacity-0'
+                }`}
+              >
+                <input
+                  type="range"
+                  min={0}
+                  max={duration || 100}
+                  step={0.1}
+                  value={currentTime}
+                  onChange={handleSeek}
+                  className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/30 accent-primary [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePlayPause}
+                    className="rounded p-1.5 text-white transition hover:bg-white/20"
+                    aria-label={isPlaying ? 'Pause' : 'Play'}
+                  >
+                    {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+                  </button>
+                  <span className="min-w-[4.5rem] text-xs text-white/90">
+                    {formatTime(currentTime)} / {formatTime(duration)}
+                  </span>
+                  <div className="flex flex-1 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={handleMuteToggle}
+                      className="rounded p-1.5 text-white transition hover:bg-white/20"
+                      aria-label={isMutedProp ? 'Unmute' : 'Mute'}
+                    >
+                      {isMutedProp ? (
+                        <VolumeX className="h-5 w-5" />
+                      ) : (
+                        <Volume2 className="h-5 w-5" />
+                      )}
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={isMutedProp ? 0 : volumeProp}
+                      onChange={handleVolumeChange}
+                      className="h-1 w-24 max-w-20 cursor-pointer appearance-none rounded-full bg-white/30 accent-primary [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleFullscreen}
+                    className="rounded p-1.5 text-white transition hover:bg-white/20"
+                    aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                  >
+                    {isFullscreen ? (
+                      <Minimize className="h-5 w-5" />
+                    ) : (
+                      <Maximize className="h-5 w-5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : current.type === 'audio' ? (
+            <>
+              <audio
+                ref={audioRef}
+                src={src}
+                loop={loopOne}
+                autoPlay
+                onEnded={() => {
+                  if (!loopOne && canNext) onNext();
+                }}
+              />
+              <div className="flex flex-col items-center justify-center gap-4">
+                <Music className="h-32 w-32 text-muted" />
+                <p className="text-lg font-medium text-foreground">{current.name}</p>
+              </div>
+              <div
+                className={`absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/80 to-transparent p-3 transition-opacity ${
+                  showControls ? 'opacity-100' : 'opacity-0'
+                }`}
+              >
+                <input
+                  type="range"
+                  min={0}
+                  max={duration || 100}
+                  step={0.1}
+                  value={currentTime}
+                  onChange={handleSeek}
+                  className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/30 accent-primary [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePlayPause}
+                    className="rounded p-1.5 text-white transition hover:bg-white/20"
+                    aria-label={isPlaying ? 'Pause' : 'Play'}
+                  >
+                    {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+                  </button>
+                  <span className="min-w-[4.5rem] text-xs text-white/90">
+                    {formatTime(currentTime)} / {formatTime(duration)}
+                  </span>
+                  <div className="flex flex-1 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={handleMuteToggle}
+                      className="rounded p-1.5 text-white transition hover:bg-white/20"
+                      aria-label={isMutedProp ? 'Unmute' : 'Mute'}
+                    >
+                      {isMutedProp ? (
+                        <VolumeX className="h-5 w-5" />
+                      ) : (
+                        <Volume2 className="h-5 w-5" />
+                      )}
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={isMutedProp ? 0 : volumeProp}
+                      onChange={handleVolumeChange}
+                      className="h-1 w-24 max-w-20 cursor-pointer appearance-none rounded-full bg-white/30 accent-primary [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary"
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <img
+              src={src}
+              alt={current.name}
+              className="max-h-full max-w-full object-contain"
+            />
+          )}
+        </div>
+
+        <aside className="flex w-full flex-col gap-2 md:w-56 lg:w-72">
+          <div className="flex items-center gap-1 rounded-[var(--radius-card)] bg-surface p-1">
+            <button
+              type="button"
+              onClick={onPrev}
+              disabled={!canPrev}
+              className="rounded-md p-2 text-foreground-muted transition hover:bg-surface-elevated hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent"
+              aria-label="Previous"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={onNext}
+              disabled={!canNext}
+              className="rounded-md p-2 text-foreground-muted transition hover:bg-surface-elevated hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent"
+              aria-label="Next"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={onShuffleToggle}
+              className={`ml-1 rounded-md p-2 transition hover:bg-surface-elevated ${
+                shuffleOn ? 'text-primary' : 'text-foreground-muted hover:text-foreground'
+              }`}
+              aria-label={shuffleOn ? 'Shuffle on' : 'Shuffle off'}
+              title={shuffleOn ? 'Shuffle on' : 'Shuffle off'}
+            >
+              <Shuffle className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={onLoopCycle}
+              className={`rounded-md p-2 transition hover:bg-surface-elevated ${
+                loopMode !== 'none' ? 'text-primary' : 'text-foreground-muted hover:text-foreground'
+              }`}
+              aria-label={`Loop: ${loopMode}`}
+              title={`Loop: ${loopMode} (click to cycle)`}
+            >
+              {loopMode === 'one' ? (
+                <Repeat1 className="h-5 w-5" />
+              ) : (
+                <Repeat className="h-5 w-5" />
+              )}
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-[var(--radius-card)] bg-surface p-2">
+            <p className="mb-2 text-xs font-medium text-muted">Playlist (drag to reorder)</p>
+            <div className="flex flex-col gap-1" onDragLeave={handleDragLeave}>
+              {media.map((_, mediaIndex) => (
+                <div
+                  key={media[mediaIndex].path}
+                  draggable
+                  onDragStart={(e) => handleDragStart(e, mediaIndex)}
+                  onDragOver={(e) => handleDragOver(e, mediaIndex)}
+                  onDrop={(e) => handleDrop(e, mediaIndex)}
+                  className={`flex cursor-grab active:cursor-grabbing items-center gap-1 rounded-md px-2 py-1.5 text-left text-sm transition group ${
+                    mediaIndex === currentMediaIndex
+                      ? 'bg-primary-muted text-primary'
+                      : 'text-foreground-muted hover:bg-surface-elevated hover:text-foreground'
+                  } ${dragOverMediaIndex === mediaIndex ? 'ring-1 ring-primary ring-inset' : ''}`}
+                >
+                  <span className="shrink-0 text-muted opacity-0 group-hover:opacity-100" aria-hidden>
+                    <GripVertical className="h-4 w-4" />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectByMediaIndex(mediaIndex)}
+                    className="flex min-w-0 flex-1 items-center gap-2"
+                  >
+                    <span className="min-w-[1.25rem] shrink-0 text-muted">{mediaIndex + 1}.</span>
+                    <span className="truncate">{media[mediaIndex].name}</span>
+                  </button>
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenMenuIndex(openMenuIndex === mediaIndex ? null : mediaIndex);
+                      }}
+                      className="rounded p-1 text-muted opacity-0 transition hover:bg-surface-elevated hover:text-foreground group-hover:opacity-100 focus:opacity-100 focus:outline-none"
+                      aria-label="More options"
+                    >
+                      <MoreVertical className="h-3.5 w-3.5" />
+                    </button>
+                    {openMenuIndex === mediaIndex && (
+                      <div className="absolute right-0 top-full mt-1 w-48 rounded-md bg-surface-elevated border border-border shadow-lg overflow-hidden z-20">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleShowInFolder(mediaIndex);
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                        >
+                          <FolderOpen className="h-3.5 w-3.5" />
+                          <span>Show in Folder</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteItem(mediaIndex);
+                            setOpenMenuIndex(null);
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Remove from List</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

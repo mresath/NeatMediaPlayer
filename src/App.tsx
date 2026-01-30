@@ -1,0 +1,229 @@
+import { useState, useCallback, useEffect } from 'react';
+import type { MediaItem } from './electron';
+import type { LoopMode } from './types';
+import {
+  pathToMediaItem,
+  shuffleIndices,
+  reorderMedia,
+  indexAfterDelete,
+  indexAfterReorder,
+} from './lib/utils';
+import {
+  AppHeader,
+  EmptyState,
+  MediaGrid,
+  PlaylistView,
+} from './components';
+
+export default function App() {
+  const [media, setMedia] = useState<MediaItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [playlistMode, setPlaylistMode] = useState(false);
+  const [playbackOrder, setPlaybackOrder] = useState<number[]>([]);
+  const [playbackIndex, setPlaybackIndex] = useState(0);
+  const [shuffleOn, setShuffleOn] = useState(false);
+  const [loopMode, setLoopMode] = useState<LoopMode>('none');
+  const [volume, setVolume] = useState(() => {
+    const saved = localStorage.getItem('nmp-volume');
+    return saved ? parseFloat(saved) : 1;
+  });
+  const [isMuted, setIsMuted] = useState(() => {
+    const saved = localStorage.getItem('nmp-muted');
+    return saved === 'true';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('nmp-volume', String(volume));
+  }, [volume]);
+
+  useEffect(() => {
+    localStorage.setItem('nmp-muted', String(isMuted));
+  }, [isMuted]);
+
+  const handleSelectFolder = useCallback(async () => {
+    if (!window.electronAPI) {
+      setError('Desktop API not available. Run the app with: npm run dev');
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const folderPath = await window.electronAPI.openFolderDialog();
+      if (folderPath) {
+        const items = window.electronAPI.scanFolder(folderPath);
+        setMedia(items);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load folder');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const handleOpenFile = useCallback(async () => {
+    if (!window.electronAPI) {
+      setError('Desktop API not available. Run the app with: npm run dev');
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const paths = await window.electronAPI.openFileDialog();
+      if (paths?.length) {
+        const items = paths.map(pathToMediaItem);
+        setMedia((prev) => [...prev, ...items]);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to open file(s)');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (window.electronAPI) {
+      const handleMenuCommand = (command: 'openFolder' | 'openFiles') => {
+        if (command === 'openFolder') {
+          handleSelectFolder();
+        } else if (command === 'openFiles') {
+          handleOpenFile();
+        }
+      };
+      
+      const cleanup = window.electronAPI.onMenuCommand(handleMenuCommand);
+      return cleanup;
+    }
+    // Only run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const enterPlaylistMode = useCallback(
+    (index: number) => {
+      const n = media.length;
+      if (n === 0) return;
+      const order = shuffleOn ? shuffleIndices(n) : Array.from({ length: n }, (_, i) => i);
+      const newPlaybackIndex = order.indexOf(index);
+      setPlaybackOrder(order);
+      setPlaybackIndex(newPlaybackIndex >= 0 ? newPlaybackIndex : 0);
+      setPlaylistMode(true);
+    },
+    [media.length, shuffleOn]
+  );
+
+  const exitPlaylistMode = useCallback(() => setPlaylistMode(false), []);
+
+  const handleShuffleToggle = useCallback(() => {
+    const nextShuffle = !shuffleOn;
+    setShuffleOn(nextShuffle);
+    const n = media.length;
+    if (n === 0) return;
+    const currentMediaIndex = playbackOrder[playbackIndex];
+    const order = nextShuffle ? shuffleIndices(n) : Array.from({ length: n }, (_, i) => i);
+    const newPlaybackIndex = order.indexOf(currentMediaIndex);
+    setPlaybackOrder(order);
+    setPlaybackIndex(newPlaybackIndex >= 0 ? newPlaybackIndex : 0);
+  }, [shuffleOn, media.length, playbackOrder, playbackIndex]);
+
+  const handleLoopCycle = useCallback(() => {
+    setLoopMode((prev) => (prev === 'none' ? 'list' : prev === 'list' ? 'one' : 'none'));
+  }, []);
+
+  const handlePrev = useCallback(() => {
+    const n = playbackOrder.length;
+    if (n === 0) return;
+    if (loopMode === 'list' && playbackIndex === 0) setPlaybackIndex(n - 1);
+    else if (playbackIndex > 0) setPlaybackIndex((i) => i - 1);
+  }, [playbackOrder.length, playbackIndex, loopMode]);
+
+  const handleNext = useCallback(() => {
+    const n = playbackOrder.length;
+    if (n === 0) return;
+    if (loopMode === 'list' && playbackIndex === n - 1) setPlaybackIndex(0);
+    else if (playbackIndex < n - 1) setPlaybackIndex((i) => i + 1);
+  }, [playbackOrder.length, playbackIndex, loopMode]);
+
+  const handleSelectInPlaylist = useCallback((orderIndex: number) => {
+    setPlaybackIndex(orderIndex);
+  }, []);
+
+  const handleDeleteItem = useCallback(
+    (mediaIndex: number) => {
+      const newMedia = media.filter((_, i) => i !== mediaIndex);
+      const newPlaybackOrder = playbackOrder
+        .map((idx) => indexAfterDelete(idx, mediaIndex))
+        .filter((idx) => idx >= 0);
+      const currentMediaIndex = playbackOrder[playbackIndex];
+      let newPlaybackIndex = 0;
+      if (currentMediaIndex !== mediaIndex && newPlaybackOrder.length > 0) {
+        const newCurrentIdx = indexAfterDelete(currentMediaIndex, mediaIndex);
+        const pos = newPlaybackOrder.indexOf(newCurrentIdx);
+        newPlaybackIndex = pos >= 0 ? Math.min(pos, newPlaybackOrder.length - 1) : 0;
+      }
+      setMedia(newMedia);
+      setPlaybackOrder(newPlaybackOrder);
+      setPlaybackIndex(newPlaybackIndex);
+      if (newMedia.length <= 1) setPlaylistMode(false);
+    },
+    [media, playbackOrder, playbackIndex]
+  );
+
+  const handleReorder = useCallback((from: number, to: number) => {
+    if (from === to) return;
+    setMedia((prev) => reorderMedia(prev, from, to));
+    setPlaybackOrder((prev) => prev.map((idx) => indexAfterReorder(idx, from, to)));
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <AppHeader
+        loading={loading}
+        onSelectFolder={handleSelectFolder}
+        onOpenFile={handleOpenFile}
+      />
+
+      <main className="mx-auto max-w-7xl px-6 py-6">
+        {error && (
+          <div className="mb-4 rounded-[var(--radius-card)] border border-danger-border bg-danger-bg px-4 py-3 text-danger">
+            {error}
+          </div>
+        )}
+
+        {media.length === 0 && !loading && (
+          <EmptyState hasElectronAPI={typeof window !== 'undefined' && !!window.electronAPI} />
+        )}
+
+        {media.length > 0 && !playlistMode && (
+          <MediaGrid
+            media={media}
+            onSelectItem={enterPlaylistMode}
+            onDeleteItem={handleDeleteItem}
+            onReorder={handleReorder}
+          />
+        )}
+
+        {playlistMode && media.length > 0 && (
+          <PlaylistView
+            media={media}
+            playbackOrder={playbackOrder}
+            playbackIndex={playbackIndex}
+            shuffleOn={shuffleOn}
+            loopMode={loopMode}
+            volume={volume}
+            isMuted={isMuted}
+            onVolumeChange={setVolume}
+            onMutedChange={setIsMuted}
+            onShuffleToggle={handleShuffleToggle}
+            onLoopCycle={handleLoopCycle}
+            onPrev={handlePrev}
+            onNext={handleNext}
+            onBack={exitPlaylistMode}
+            onSelectIndex={handleSelectInPlaylist}
+            onDeleteItem={handleDeleteItem}
+            onReorder={handleReorder}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

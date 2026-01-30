@@ -1,0 +1,32 @@
+const { contextBridge, ipcRenderer } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+contextBridge.exposeInMainWorld('electronAPI', {
+  openFolderDialog: () => ipcRenderer.invoke('dialog:openFolder'),
+  openFileDialog: () => ipcRenderer.invoke('dialog:openFile'),
+  showInFolder: (filePath) => ipcRenderer.invoke('file:showInFolder', filePath),
+  scanFolder: (folderPath) => {
+    const files = fs.readdirSync(folderPath);
+    return files
+      .filter(file => /\.(mp4|webm|mkv|png|jpg|jpeg|gif|mp3|wav|ogg|flac|m4a|aac)$/i.test(file))
+      .map(file => {
+        if (/\.(mp4|webm|mkv)$/i.test(file)) return { name: file, path: path.join(folderPath, file), type: 'video' };
+        if (/\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(file)) return { name: file, path: path.join(folderPath, file), type: 'audio' };
+        return { name: file, path: path.join(folderPath, file), type: 'image' };
+      });
+  },
+  onMenuCommand: (callback) => {
+    const openFolderHandler = () => callback('openFolder');
+    const openFilesHandler = () => callback('openFiles');
+    
+    ipcRenderer.on('menu:openFolder', openFolderHandler);
+    ipcRenderer.on('menu:openFiles', openFilesHandler);
+    
+    // Return cleanup function
+    return () => {
+      ipcRenderer.removeListener('menu:openFolder', openFolderHandler);
+      ipcRenderer.removeListener('menu:openFiles', openFilesHandler);
+    };
+  }
+});

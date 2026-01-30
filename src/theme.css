@@ -1,0 +1,30 @@
+/**
+ * App theme – edit these variables to change the look of the app.
+ * Tailwind v4 generates utilities from @theme (e.g. --color-background → bg-background, text-foreground).
+ */
+@theme {
+  /* Page & layout */
+  --color-background: #09090b;
+  --color-surface: #18181b;
+  --color-surface-elevated: #27272a;
+  --color-border: #3f3f46;
+
+  /* Text */
+  --color-foreground: #fafafa;
+  --color-foreground-muted: #a1a1aa;
+  --color-muted: #71717a;
+
+  /* Primary (buttons, active states, accent) */
+  --color-primary: #059669;
+  --color-primary-hover: #10b981;
+  --color-primary-muted: rgba(5, 150, 105, 0.2);
+
+  /* Danger (errors) */
+  --color-danger: #fecaca;
+  --color-danger-border: #991b1b;
+  --color-danger-bg: rgba(153, 27, 27, 0.2);
+
+  /* Radius */
+  --radius-card: 0.5rem;
+  --radius-button: 0.5rem;
+}
