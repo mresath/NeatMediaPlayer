@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveFileDialog: (defaultName) => ipcRenderer.invoke('dialog:saveFile', defaultName),
   showInFolder: (filePath) => ipcRenderer.invoke('file:showInFolder', filePath),
   convertFile: (inputPath, outputPath) => ipcRenderer.invoke('file:convert', inputPath, outputPath),
+  addRecentItem: (itemPath, type) => ipcRenderer.invoke('recent:add', itemPath, type),
   scanFolder: (folderPath) => {
     const files = fs.readdirSync(folderPath);
     return files
@@ -23,11 +24,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const openFilesHandler = () => callback('openFiles');
     const convertFileHandler = () => callback('convertFile');
     const preferencesHandler = () => callback('preferences');
+    const openRecentHandler = (event, itemPath, type) => callback('openRecent', itemPath, type);
     
     ipcRenderer.on('menu:openFolder', openFolderHandler);
     ipcRenderer.on('menu:openFiles', openFilesHandler);
     ipcRenderer.on('menu:convertFile', convertFileHandler);
     ipcRenderer.on('menu:preferences', preferencesHandler);
+    ipcRenderer.on('menu:openRecent', openRecentHandler);
     
     // Return cleanup function
     return () => {
@@ -35,6 +38,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('menu:openFiles', openFilesHandler);
       ipcRenderer.removeListener('menu:convertFile', convertFileHandler);
       ipcRenderer.removeListener('menu:preferences', preferencesHandler);
+      ipcRenderer.removeListener('menu:openRecent', openRecentHandler);
     };
   }
 });

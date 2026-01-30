@@ -74,6 +74,7 @@ export default function App() {
       if (folderPath) {
         const items = window.electronAPI.scanFolder(folderPath);
         setMedia(items);
+        await window.electronAPI.addRecentItem(folderPath, 'folder');
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load folder');
@@ -93,7 +94,14 @@ export default function App() {
       const paths = await window.electronAPI.openFileDialog();
       if (paths?.length) {
         const items = paths.map(pathToMediaItem);
-        setMedia((prev) => [...prev, ...items]);
+        setMedia((prev) => {
+          const existingPaths = new Set(prev.map(m => m.path));
+          const newItems = items.filter(item => !existingPaths.has(item.path));
+          return [...prev, ...newItems];
+        });
+        for (const filePath of paths) {
+          await window.electronAPI.addRecentItem(filePath, 'file');
+        }
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to open file(s)');
@@ -104,7 +112,11 @@ export default function App() {
 
   useEffect(() => {
     if (window.electronAPI) {
-      const handleMenuCommand = (command: 'openFolder' | 'openFiles' | 'convertFile' | 'preferences') => {
+      const handleMenuCommand = (
+        command: 'openFolder' | 'openFiles' | 'convertFile' | 'preferences' | 'openRecent',
+        arg1?: string,
+        arg2?: string
+      ) => {
         if (command === 'openFolder') {
           handleSelectFolder();
         } else if (command === 'openFiles') {
@@ -113,6 +125,30 @@ export default function App() {
           handleOpenConvertModal();
         } else if (command === 'preferences') {
           setShowPreferencesModal(true);
+        } else if (command === 'openRecent' && arg1 && arg2) {
+          const itemPath = arg1;
+          const type = arg2;
+          if (type === 'folder') {
+            try {
+              const items = window.electronAPI.scanFolder(itemPath);
+              setMedia(items);
+            } catch (e) {
+              setError(e instanceof Error ? e.message : 'Failed to load folder');
+            }
+          } else if (type === 'file') {
+            try {
+              const item = pathToMediaItem(itemPath);
+              setMedia((prev) => {
+                const existingPaths = new Set(prev.map(m => m.path));
+                if (!existingPaths.has(item.path)) {
+                  return [...prev, item];
+                }
+                return prev;
+              });
+            } catch (e) {
+              setError(e instanceof Error ? e.message : 'Failed to open file');
+            }
+          }
         }
       };
       

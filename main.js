@@ -3,10 +3,43 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import ffmpegPath from 'ffmpeg-static';
 
 const execAsync = promisify(exec);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+let recentItems = [];
+
+function loadRecentItems() {
+  try {
+    const recentPath = path.join(app.getPath('userData'), 'recent.json');
+    if (existsSync(recentPath)) {
+      const data = readFileSync(recentPath, 'utf8');
+      recentItems = JSON.parse(data);
+    }
+  } catch (e) {
+    recentItems = [];
+  }
+}
+
+function saveRecentItems() {
+  try {
+    const userDataPath = app.getPath('userData');
+    mkdirSync(userDataPath, { recursive: true });
+    const recentPath = path.join(userDataPath, 'recent.json');
+    writeFileSync(recentPath, JSON.stringify(recentItems, null, 2));
+  } catch (e) {
+    console.error('Failed to save recent items:', e);
+  }
+}
+
+function addRecentItem(itemPath, type) {
+  recentItems = recentItems.filter(item => item.path !== itemPath);
+  recentItems.unshift({ path: itemPath, type });
+  recentItems = recentItems.slice(0, 10);
+  saveRecentItems();
+}
 
 function createMenu(win) {
   const isMac = process.platform === 'darwin';
@@ -38,6 +71,28 @@ function createMenu(win) {
           label: 'Open Files...',
           accelerator: 'CmdOrCtrl+Shift+O',
           click: () => win.webContents.send('menu:openFiles')
+        },
+        { type: 'separator' },
+        {
+          label: 'Open Recent',
+          submenu: recentItems.length > 0 
+            ? [
+                ...recentItems.map((item, index) => ({
+                  label: `${item.type === 'folder' ? '📁' : '📄'} ${path.basename(item.path)}`,
+                  click: () => win.webContents.send('menu:openRecent', item.path, item.type)
+                })),
+                { type: 'separator' },
+                {
+                  label: 'Clear Recent',
+                  click: () => {
+                    recentItems = [];
+                    saveRecentItems();
+                    const win = BrowserWindow.getFocusedWindow();
+                    if (win) createMenu(win);
+                  }
+                }
+              ]
+            : [{ label: 'No Recent Items', enabled: false }]
         },
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit' }
@@ -132,6 +187,12 @@ function createWindow() {
   });
 }
 
+ipcMain.handle('recent:add', (event, itemPath, type) => {
+  addRecentItem(itemPath, type);
+  const win = BrowserWindow.getFocusedWindow();
+  if (win) createMenu(win);
+});
+
 ipcMain.handle('dialog:openFolder', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openDirectory', 'createDirectory', 'promptToCreate', 'showHiddenFiles', 'dontAddToRecent'],
@@ -181,4 +242,11 @@ ipcMain.handle('file:convert', async (event, inputPath, outputPath) => {
   }
 });
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  loadRecentItems();
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
