@@ -684,79 +684,98 @@ export function PlaylistView({
                     </button>
                     {openMenuIndex === mediaIndex && (
                       <div className="absolute right-0 top-full mt-1 w-48 rounded-md bg-surface-elevated border border-border shadow-lg overflow-hidden z-20">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleShowInFolder(mediaIndex);
-                          }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
-                        >
-                          <FolderOpen className="h-3.5 w-3.5" />
-                          <span>Show in Folder</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onConvertItem(mediaIndex);
-                            setOpenMenuIndex(null);
-                          }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
-                        >
-                          <RefreshCw className="h-3.5 w-3.5" />
-                          <span>Convert File...</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDuplicateItem(mediaIndex);
-                            setOpenMenuIndex(null);
-                          }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>Duplicate File</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onRenameItem(mediaIndex);
-                            setOpenMenuIndex(null);
-                          }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
-                        >
-                          <Edit className="h-3.5 w-3.5" />
-                          <span>Rename File</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteItem(mediaIndex);
-                            setOpenMenuIndex(null);
-                          }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
-                        >
-                          <Trash className="h-3.5 w-3.5" />
-                          <span>Remove from List</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            if (window.confirm(`Are you sure you want to permanently delete "${media[mediaIndex].name}"? This cannot be undone.`)) {
-                              onDeleteFileItem(mediaIndex);
-                            }
-                            setOpenMenuIndex(null);
-                          }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-destructive hover:bg-surface transition"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          <span>Delete File</span>
-                        </button>
+                        {mediaIndex === currentMediaIndex ? (
+                          // Currently playing file - only show remove option
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteItem(mediaIndex);
+                              setOpenMenuIndex(null);
+                            }}
+                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                          >
+                            <Trash className="h-3.5 w-3.5" />
+                            <span>Remove from List</span>
+                          </button>
+                        ) : (
+                          // Not currently playing - show all options
+                          <>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleShowInFolder(mediaIndex);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                            >
+                              <FolderOpen className="h-3.5 w-3.5" />
+                              <span>Show in Folder</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onConvertItem(mediaIndex);
+                                setOpenMenuIndex(null);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" />
+                              <span>Convert File...</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDuplicateItem(mediaIndex);
+                                setOpenMenuIndex(null);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Duplicate File</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRenameItem(mediaIndex);
+                                setOpenMenuIndex(null);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                            >
+                              <Edit className="h-3.5 w-3.5" />
+                              <span>Rename File</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteItem(mediaIndex);
+                                setOpenMenuIndex(null);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                            >
+                              <Trash className="h-3.5 w-3.5" />
+                              <span>Remove from List</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                if (window.confirm(`Are you sure you want to permanently delete "${media[mediaIndex].name}"? This cannot be undone.`)) {
+                                  onDeleteFileItem(mediaIndex);
+                                }
+                                setOpenMenuIndex(null);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-destructive hover:bg-surface transition"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete File</span>
+                            </button>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
