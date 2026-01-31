@@ -23,6 +23,9 @@ import {
   Trash,
   Edit,
   Gauge,
+  Heart,
+  Filter,
+  FilterX,
 } from 'lucide-react';
 import { toFileUrl } from '../lib/utils';
 import type { MediaItem } from '../electron';
@@ -39,6 +42,9 @@ const PLAYLIST_DRAG_KEY = 'application/x-nmp-playlist-media-index';
 
 type PlaylistViewProps = {
   media: MediaItem[];
+  favorites: string[];
+  showFavoritesOnly: boolean;
+  onToggleShowFavorites: () => void;
   playbackOrder: number[];
   playbackIndex: number;
   shuffleOn: boolean;
@@ -61,11 +67,15 @@ type PlaylistViewProps = {
   onDuplicateItem: (mediaIndex: number) => void;
   onRenameItem: (mediaIndex: number) => void;
   onDeleteFileItem: (mediaIndex: number) => void;
+  onToggleFavorite: (mediaIndex: number) => void;
   onReorder: (from: number, to: number) => void;
 };
 
 export function PlaylistView({
   media,
+  favorites,
+  showFavoritesOnly,
+  onToggleShowFavorites,
   playbackOrder,
   playbackIndex,
   shuffleOn,
@@ -88,9 +98,19 @@ export function PlaylistView({
   onDuplicateItem,
   onRenameItem,
   onDeleteFileItem,
+  onToggleFavorite,
   onReorder,
 }: PlaylistViewProps) {
-  const currentMediaIndex = playbackOrder[playbackIndex];
+  // Filter playback order to only include favorites when showFavoritesOnly is true
+  const effectivePlaybackOrder = showFavoritesOnly 
+    ? playbackOrder.filter(mediaIndex => favorites.includes(media[mediaIndex].path))
+    : playbackOrder;
+  
+  const effectivePlaybackIndex = showFavoritesOnly
+    ? effectivePlaybackOrder.indexOf(playbackOrder[playbackIndex])
+    : playbackIndex;
+  
+  const currentMediaIndex = effectivePlaybackOrder[effectivePlaybackIndex >= 0 ? effectivePlaybackIndex : 0];
   const [dragOverMediaIndex, setDragOverMediaIndex] = useState<number | null>(null);
   const [openMenuIndex, setOpenMenuIndex] = useState<number | null>(null);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
@@ -283,8 +303,8 @@ export function PlaylistView({
           e.preventDefault();
           if (e.shiftKey) {
             // Shift + Left Arrow: previous video or restart if at first
-            if (playbackIndex > 0 || loopMode === 'list') {
-              onPrev();
+            if (canPrev) {
+              handlePrev();
             } else {
               // At first video with no loop, restart it
               const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
@@ -307,8 +327,8 @@ export function PlaylistView({
           e.preventDefault();
           if (e.shiftKey) {
             // Shift + Right Arrow: next video or end if at last
-            if (playbackIndex < playbackOrder.length - 1 || loopMode === 'list') {
-              onNext();
+            if (canNext) {
+              handleNext();
             } else {
               // At last video with no loop, skip to end
               const el = current?.type === 'video' ? videoRef.current : current?.type === 'audio' ? audioRef.current : null;
@@ -362,8 +382,51 @@ export function PlaylistView({
   if (!current) return null;
 
   const src = toFileUrl(current.path);
-  const canPrev = playbackIndex > 0 || loopMode === 'list';
-  const canNext = playbackIndex < playbackOrder.length - 1 || loopMode === 'list';
+  
+  // When filtering favorites, use the effective playback order
+  const canPrev = showFavoritesOnly 
+    ? effectivePlaybackIndex > 0 || loopMode === 'list'
+    : playbackIndex > 0 || loopMode === 'list';
+  const canNext = showFavoritesOnly
+    ? effectivePlaybackIndex < effectivePlaybackOrder.length - 1 || loopMode === 'list'
+    : playbackIndex < playbackOrder.length - 1 || loopMode === 'list';
+  
+  // Override navigation when filtering to use effective order
+  const handlePrev = useCallback(() => {
+    if (showFavoritesOnly && effectivePlaybackOrder.length > 0) {
+      let newEffectiveIndex = effectivePlaybackIndex - 1;
+      if (newEffectiveIndex < 0) {
+        if (loopMode === 'list') {
+          newEffectiveIndex = effectivePlaybackOrder.length - 1;
+        } else {
+          return;
+        }
+      }
+      const newMediaIndex = effectivePlaybackOrder[newEffectiveIndex];
+      const newPlaybackIndex = playbackOrder.indexOf(newMediaIndex);
+      if (newPlaybackIndex >= 0) onSelectIndex(newPlaybackIndex);
+    } else {
+      onPrev();
+    }
+  }, [showFavoritesOnly, effectivePlaybackIndex, effectivePlaybackOrder, loopMode, playbackOrder, onSelectIndex, onPrev]);
+  
+  const handleNext = useCallback(() => {
+    if (showFavoritesOnly && effectivePlaybackOrder.length > 0) {
+      let newEffectiveIndex = effectivePlaybackIndex + 1;
+      if (newEffectiveIndex >= effectivePlaybackOrder.length) {
+        if (loopMode === 'list') {
+          newEffectiveIndex = 0;
+        } else {
+          return;
+        }
+      }
+      const newMediaIndex = effectivePlaybackOrder[newEffectiveIndex];
+      const newPlaybackIndex = playbackOrder.indexOf(newMediaIndex);
+      if (newPlaybackIndex >= 0) onSelectIndex(newPlaybackIndex);
+    } else {
+      onNext();
+    }
+  }, [showFavoritesOnly, effectivePlaybackIndex, effectivePlaybackOrder, loopMode, playbackOrder, onSelectIndex, onNext]);
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col bg-background">
@@ -400,7 +463,7 @@ export function PlaylistView({
                 autoPlay
                 onClick={handlePlayPause}
                 onEnded={() => {
-                  if (!loopOne && canNext) onNext();
+                  if (!loopOne && canNext) handleNext();
                 }}
               />
               <div
@@ -503,7 +566,7 @@ export function PlaylistView({
                 loop={loopOne}
                 autoPlay
                 onEnded={() => {
-                  if (!loopOne && canNext) onNext();
+                  if (!loopOne && canNext) handleNext();
                 }}
               />
               <div className="flex flex-col items-center justify-center gap-4">
@@ -603,7 +666,7 @@ export function PlaylistView({
           <div className="flex items-center gap-1 rounded-(--radius-card) bg-surface p-1">
             <button
               type="button"
-              onClick={onPrev}
+              onClick={handlePrev}
               disabled={!canPrev}
               className="rounded-md p-2 text-foreground-muted transition hover:bg-surface-elevated hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent"
               aria-label="Previous"
@@ -612,7 +675,7 @@ export function PlaylistView({
             </button>
             <button
               type="button"
-              onClick={onNext}
+              onClick={handleNext}
               disabled={!canNext}
               className="rounded-md p-2 text-foreground-muted transition hover:bg-surface-elevated hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent"
               aria-label="Next"
@@ -647,9 +710,27 @@ export function PlaylistView({
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto rounded-(--radius-card) bg-surface p-2">
-            <p className="mb-2 text-xs font-medium text-muted">Playlist (drag to reorder)</p>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-xs font-medium text-muted">Playlist (drag to reorder)</p>
+              <button
+                type="button"
+                onClick={onToggleShowFavorites}
+                className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition ${
+                  showFavoritesOnly
+                    ? 'bg-yellow-500/20 text-yellow-500 border border-yellow-500/30'
+                    : 'bg-surface-elevated text-foreground-muted hover:bg-surface-elevated/50 hover:text-foreground'
+                }`}
+              >
+                {showFavoritesOnly ? <FilterX className="h-3.5 w-3.5" /> : <Filter className="h-3.5 w-3.5" />}
+                <span>{showFavoritesOnly ? 'All' : 'Favorites'}</span>
+              </button>
+            </div>
             <div className="flex flex-col gap-1" onDragLeave={handleDragLeave}>
-              {media.map((_, mediaIndex) => (
+              {media.map((_, mediaIndex) => {
+                const isHidden = showFavoritesOnly && !favorites.includes(media[mediaIndex].path);
+                if (isHidden) return null;
+                const isFavorite = favorites.includes(media[mediaIndex].path);
+                return (
                 <div
                   key={media[mediaIndex].path}
                   draggable
@@ -660,7 +741,7 @@ export function PlaylistView({
                     mediaIndex === currentMediaIndex
                       ? 'bg-primary-muted text-primary'
                       : 'text-foreground-muted hover:bg-surface-elevated hover:text-foreground'
-                  } ${dragOverMediaIndex === mediaIndex ? 'ring-1 ring-primary ring-inset' : ''}`}
+                  } ${dragOverMediaIndex === mediaIndex ? 'ring-1 ring-primary ring-inset' : ''} ${isFavorite ? 'ring-1 ring-yellow-500' : ''}`}
                 >
                   <span className="shrink-0 text-muted opacity-0 group-hover:opacity-100" aria-hidden>
                     <GripVertical className="h-4 w-4" />
@@ -767,6 +848,18 @@ export function PlaylistView({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                onToggleFavorite(mediaIndex);
+                                setOpenMenuIndex(null);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                            >
+                              <Heart className={`h-3.5 w-3.5 ${isFavorite ? 'fill-yellow-500 text-yellow-500' : ''}`} />
+                              <span>{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 onDeleteItem(mediaIndex);
                                 setOpenMenuIndex(null);
                               }}
@@ -795,7 +888,8 @@ export function PlaylistView({
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </aside>

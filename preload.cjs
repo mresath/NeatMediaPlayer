@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   deleteFile: (filePath) => ipcRenderer.invoke('file:delete', filePath),
   renameFile: (filePath, newName) => ipcRenderer.invoke('file:rename', filePath, newName),
   duplicateFile: (filePath) => ipcRenderer.invoke('file:duplicate', filePath),
+  loadFavorites: () => ipcRenderer.invoke('favorites:load'),
+  addFavorite: (filePath) => ipcRenderer.invoke('favorites:add', filePath),
+  removeFavorite: (filePath) => ipcRenderer.invoke('favorites:remove', filePath),
+  toggleFavorite: (filePath) => ipcRenderer.invoke('favorites:toggle', filePath),
   addRecentItem: (itemPath, type) => ipcRenderer.invoke('recent:add', itemPath, type),
   quitApp: () => ipcRenderer.send('app:quit'),
   scanFolder: (folderPath) => {
@@ -29,6 +33,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const openFilesHandler = () => callback('openFiles');
     const convertFileHandler = () => callback('convertFile');
     const combineFilesHandler = () => callback('combineFiles');
+    const openFavoritesHandler = () => callback('openFavorites');
     const preferencesHandler = () => callback('preferences');
     const openRecentHandler = (event, itemPath, type) => callback('openRecent', itemPath, type);
     
@@ -36,6 +41,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('menu:openFiles', openFilesHandler);
     ipcRenderer.on('menu:convertFile', convertFileHandler);
     ipcRenderer.on('menu:combineFiles', combineFilesHandler);
+    ipcRenderer.on('menu:openFavorites', openFavoritesHandler);
     ipcRenderer.on('menu:preferences', preferencesHandler);
     ipcRenderer.on('menu:openRecent', openRecentHandler);
     
@@ -45,6 +51,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('menu:openFiles', openFilesHandler);
       ipcRenderer.removeListener('menu:convertFile', convertFileHandler);
       ipcRenderer.removeListener('menu:combineFiles', combineFilesHandler);
+      ipcRenderer.removeListener('menu:openFavorites', openFavoritesHandler);
       ipcRenderer.removeListener('menu:preferences', preferencesHandler);
       ipcRenderer.removeListener('menu:openRecent', openRecentHandler);
     };

@@ -9,6 +9,7 @@ import {
   Copy,
   Trash,
   Edit,
+  Heart,
 } from "lucide-react";
 import { toFileUrl } from "../lib/utils";
 import type { MediaItem } from "../electron";
@@ -16,6 +17,7 @@ import type { MediaItem } from "../electron";
 type MediaCardProps = {
   item: MediaItem;
   index: number;
+  isFavorite?: boolean;
   onClick?: () => void;
   onDelete?: () => void;
   onConvert?: () => void;
@@ -23,6 +25,7 @@ type MediaCardProps = {
   onDuplicate?: () => void;
   onRename?: () => void;
   onDeleteFile?: () => void;
+  onToggleFavorite?: () => void;
   onReorder?: (from: number, to: number) => void;
   isActive?: boolean;
 };
@@ -32,6 +35,7 @@ const DRAG_DATA_KEY = "application/x-nmp-media-index";
 export function MediaCard({
   item,
   index,
+  isFavorite,
   onClick,
   onDelete,
   onConvert,
@@ -39,6 +43,7 @@ export function MediaCard({
   onDuplicate,
   onRename,
   onDeleteFile,
+  onToggleFavorite,
   onReorder,
   isActive,
 }: MediaCardProps) {
@@ -177,6 +182,18 @@ export function MediaCard({
     },
     [onRename],
   );
+
+  const handleToggleFavorite = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setShowMenu(false);
+      if (onToggleFavorite) {
+        onToggleFavorite();
+      }
+    },
+    [onToggleFavorite],
+  );
+
   const content = (
     <>
       {onDelete && (
@@ -260,6 +277,16 @@ export function MediaCard({
                   <span>Rename File</span>
                 </button>
               )}
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  onClick={handleToggleFavorite}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                >
+                  <Heart className={`h-4 w-4 ${isFavorite ? 'fill-yellow-500 text-yellow-500' : ''}`} />
+                  <span>{isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleDelete}
@@ -319,7 +346,7 @@ export function MediaCard({
     return (
       <div className="flex flex-col gap-1">
         <div
-          className={`group relative aspect-video w-full rounded-(--radius-card) bg-surface-elevated ${wrapperClass} ${dragClass} ${draggingClass} ${onClick ? "cursor-pointer" : ""} ${onReorder ? "cursor-grab active:cursor-grabbing" : ""}`}
+          className={`group relative aspect-video w-full rounded-(--radius-card) bg-surface-elevated ${wrapperClass} ${dragClass} ${draggingClass} ${onClick ? "cursor-pointer" : ""} ${onReorder ? "cursor-grab active:cursor-grabbing" : ""} ${isFavorite ? "ring-2 ring-yellow-500" : ""}`}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
           onClick={onClick}
@@ -350,7 +377,7 @@ export function MediaCard({
   return (
     <div className="flex flex-col gap-1">
       <div
-        className={`group relative aspect-square w-full rounded-(--radius-card) bg-surface-elevated ${wrapperClass} ${dragClass} ${draggingClass} ${onClick ? "cursor-pointer" : ""} ${onReorder ? "cursor-grab active:cursor-grabbing" : ""}`}
+        className={`group relative aspect-square w-full rounded-(--radius-card) bg-surface-elevated ${wrapperClass} ${dragClass} ${draggingClass} ${onClick ? "cursor-pointer" : ""} ${onReorder ? "cursor-grab active:cursor-grabbing" : ""} ${isFavorite ? "ring-2 ring-yellow-500" : ""}`}
         onClick={onClick}
         onKeyDown={onClick ? (e) => e.key === "Enter" && onClick() : undefined}
         role={onClick ? "button" : undefined}

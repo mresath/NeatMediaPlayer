@@ -12,6 +12,7 @@ const renameAsync = promisify(rename);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let recentItems = [];
+let favorites = [];
 
 function loadRecentItems() {
   try {
@@ -41,6 +42,45 @@ function addRecentItem(itemPath, type) {
   recentItems.unshift({ path: itemPath, type });
   recentItems = recentItems.slice(0, 10);
   saveRecentItems();
+}
+
+function loadFavorites() {
+  try {
+    const favoritesPath = path.join(app.getPath('userData'), 'favorites.json');
+    if (existsSync(favoritesPath)) {
+      const data = readFileSync(favoritesPath, 'utf8');
+      favorites = JSON.parse(data);
+    }
+  } catch (e) {
+    favorites = [];
+  }
+}
+
+function saveFavorites() {
+  try {
+    const userDataPath = app.getPath('userData');
+    mkdirSync(userDataPath, { recursive: true });
+    const favoritesPath = path.join(userDataPath, 'favorites.json');
+    writeFileSync(favoritesPath, JSON.stringify(favorites, null, 2));
+  } catch (e) {
+    console.error('Failed to save favorites:', e);
+  }
+}
+
+function addFavorite(filePath) {
+  if (!favorites.includes(filePath)) {
+    favorites.push(filePath);
+    saveFavorites();
+  }
+}
+
+function removeFavorite(filePath) {
+  favorites = favorites.filter(f => f !== filePath);
+  saveFavorites();
+}
+
+function isFavorite(filePath) {
+  return favorites.includes(filePath);
 }
 
 function createMenu(win) {
@@ -95,6 +135,11 @@ function createMenu(win) {
                 }
               ]
             : [{ label: 'No Recent Items', enabled: false }]
+        },
+        { type: 'separator' },
+        {
+          label: 'Open Favorites',
+          click: () => win.webContents.send('menu:openFavorites')
         },
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit' }
@@ -162,12 +207,18 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
+    show: false,
+    backgroundColor: '#0a0a0a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       webSecurity: false, // Necessary to play local video files directly
       sandbox: false,     // Allow preload to use Node fs/path
     },
     icon: path.join(__dirname, 'public', 'icons', 'icon.png'),
+  });
+
+  win.once('ready-to-show', () => {
+    win.show();
   });
 
   createMenu(win);
@@ -283,6 +334,30 @@ ipcMain.handle('file:duplicate', async (event, filePath) => {
   }
 });
 
+ipcMain.handle('favorites:load', async () => {
+  return favorites;
+});
+
+ipcMain.handle('favorites:add', async (event, filePath) => {
+  addFavorite(filePath);
+  return { success: true };
+});
+
+ipcMain.handle('favorites:remove', async (event, filePath) => {
+  removeFavorite(filePath);
+  return { success: true };
+});
+
+ipcMain.handle('favorites:toggle', async (event, filePath) => {
+  if (isFavorite(filePath)) {
+    removeFavorite(filePath);
+    return { success: true, isFavorite: false };
+  } else {
+    addFavorite(filePath);
+    return { success: true, isFavorite: true };
+  }
+});
+
 ipcMain.handle('dialog:saveFile', async (event, defaultName) => {
   const result = await dialog.showSaveDialog({
     title: 'Save converted file',
@@ -329,6 +404,7 @@ ipcMain.handle('file:combine', async (event, inputPaths, outputPath) => {
 app.whenReady().then(() => {
   app.name = 'Neat Media Player';
   loadRecentItems();
+  loadFavorites();
   createWindow();
 
   app.on('activate', () => {

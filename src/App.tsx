@@ -55,6 +55,14 @@ export default function App() {
   const [convertFileInitial, setConvertFileInitial] = useState<MediaItem | null>(null);
   const [combineFileInitial, setCombineFileInitial] = useState<MediaItem | null>(null);
   const [renameItemIndex, setRenameItemIndex] = useState<number | null>(null);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+
+  useEffect(() => {
+    if (window.electronAPI) {
+      window.electronAPI.loadFavorites().then(setFavorites).catch(() => setFavorites([]));
+    }
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('nmp-volume', String(volume));
@@ -139,10 +147,34 @@ export default function App() {
     }
   }, []);
 
+  const handleOpenFavorites = useCallback(async () => {
+    if (!window.electronAPI) {
+      setError('Desktop API not available. Run the app with: npm run dev');
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      const favoritePaths = await window.electronAPI.loadFavorites();
+      if (favoritePaths && favoritePaths.length > 0) {
+        const items = favoritePaths.map(pathToMediaItem);
+        setMedia((prev) => {
+          const existingPaths = new Set(prev.map(m => m.path));
+          const newItems = items.filter(item => !existingPaths.has(item.path));
+          return [...prev, ...newItems];
+        });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load favorites');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (window.electronAPI) {
       const handleMenuCommand = (
-        command: 'openFolder' | 'openFiles' | 'convertFile' | 'combineFiles' | 'preferences' | 'openRecent',
+        command: 'openFolder' | 'openFiles' | 'convertFile' | 'combineFiles' | 'openFavorites' | 'preferences' | 'openRecent',
         arg1?: string,
         arg2?: string
       ) => {
@@ -154,6 +186,8 @@ export default function App() {
           handleOpenConvertModal();
         } else if (command === 'combineFiles') {
           handleOpenCombineModal();
+        } else if (command === 'openFavorites') {
+          handleOpenFavorites();
         } else if (command === 'preferences') {
           setShowPreferencesModal(true);
         } else if (command === 'openRecent' && arg1 && arg2) {
@@ -349,6 +383,23 @@ export default function App() {
     }
   }, [media, renameItemIndex]);
 
+  const handleToggleFavorite = useCallback(async (mediaIndex: number) => {
+    if (!window.electronAPI) return;
+    try {
+      const item = media[mediaIndex];
+      const result = await window.electronAPI.toggleFavorite(item.path);
+      if (result.success) {
+        setFavorites(prev => 
+          result.isFavorite 
+            ? [...prev, item.path]
+            : prev.filter(f => f !== item.path)
+        );
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to toggle favorite');
+    }
+  }, [media]);
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <AppHeader
@@ -371,6 +422,9 @@ export default function App() {
         {media.length > 0 && !playlistMode && (
           <MediaGrid
             media={media}
+            favorites={favorites}
+            showFavoritesOnly={showFavoritesOnly}
+            onToggleShowFavorites={() => setShowFavoritesOnly(prev => !prev)}
             onSelectItem={enterPlaylistMode}
             onDeleteItem={handleDeleteItem}
             onConvertItem={(index) => handleOpenConvertModal(media[index])}
@@ -378,6 +432,7 @@ export default function App() {
             onDuplicateItem={handleDuplicateItem}
             onRenameItem={handleRenameItem}
             onDeleteFileItem={handleDeleteFileItem}
+            onToggleFavorite={handleToggleFavorite}
             onReorder={handleReorder}
           />
         )}
@@ -385,6 +440,9 @@ export default function App() {
         {playlistMode && media.length > 0 && (
           <PlaylistView
             media={media}
+            favorites={favorites}
+            showFavoritesOnly={showFavoritesOnly}
+            onToggleShowFavorites={() => setShowFavoritesOnly(prev => !prev)}
             playbackOrder={playbackOrder}
             playbackIndex={playbackIndex}
             shuffleOn={shuffleOn}
@@ -404,6 +462,7 @@ export default function App() {
             onDuplicateItem={handleDuplicateItem}
             onRenameItem={handleRenameItem}
             onDeleteFileItem={handleDeleteFileItem}
+            onToggleFavorite={handleToggleFavorite}
             onDeleteItem={handleDeleteItem}
             onConvertItem={(index) => handleOpenConvertModal(media[index])}
             onCombineItem={(index) => handleOpenCombineModal(media[index])}
