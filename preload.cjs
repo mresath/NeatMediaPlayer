@@ -8,7 +8,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveFileDialog: (defaultName) => ipcRenderer.invoke('dialog:saveFile', defaultName),
   showInFolder: (filePath) => ipcRenderer.invoke('file:showInFolder', filePath),
   convertFile: (inputPath, outputPath) => ipcRenderer.invoke('file:convert', inputPath, outputPath),
+  deleteFile: (filePath) => ipcRenderer.invoke('file:delete', filePath),
+  renameFile: (filePath, newName) => ipcRenderer.invoke('file:rename', filePath, newName),
+  duplicateFile: (filePath) => ipcRenderer.invoke('file:duplicate', filePath),
   addRecentItem: (itemPath, type) => ipcRenderer.invoke('recent:add', itemPath, type),
+  quitApp: () => ipcRenderer.send('app:quit'),
   scanFolder: (folderPath) => {
     const files = fs.readdirSync(folderPath);
     return files

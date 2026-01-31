@@ -15,6 +15,7 @@ import {
   PlaylistView,
   ConvertFileModal,
   PreferencesModal,
+  RenameModal,
 } from './components';
 
 export default function App() {
@@ -42,9 +43,15 @@ export default function App() {
     const saved = localStorage.getItem('nmp-start-fullscreen');
     return saved === 'true';
   });
+  const [quitKey, setQuitKey] = useState(() => {
+    const saved = localStorage.getItem('nmp-quit-key');
+    return saved || 'q';
+  });
   const [showConvertModal, setShowConvertModal] = useState(false);
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
+  const [showRenameModal, setShowRenameModal] = useState(false);
   const [convertFileInitial, setConvertFileInitial] = useState<MediaItem | null>(null);
+  const [renameItemIndex, setRenameItemIndex] = useState<number | null>(null);
 
   useEffect(() => {
     localStorage.setItem('nmp-volume', String(volume));
@@ -61,6 +68,25 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('nmp-start-fullscreen', String(startInFullscreen));
   }, [startInFullscreen]);
+
+  useEffect(() => {
+    localStorage.setItem('nmp-quit-key', quitKey);
+  }, [quitKey]);
+
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === quitKey.toLowerCase() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (!(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) {
+          e.preventDefault();
+          if (window.electronAPI) {
+            window.electronAPI.quitApp();
+          }
+        }
+      }
+    };
+    document.addEventListener('keydown', handleGlobalKeyDown);
+    return () => document.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [quitKey]);
 
   const handleSelectFolder = useCallback(async () => {
     if (!window.electronAPI) {
@@ -251,6 +277,58 @@ export default function App() {
     setMedia((prev) => [...prev, newItem]);
   }, []);
 
+  const handleDuplicateItem = useCallback(async (mediaIndex: number) => {
+    if (!window.electronAPI) return;
+    try {
+      const item = media[mediaIndex];
+      const result = await window.electronAPI.duplicateFile(item.path);
+      if (result.success && result.newPath) {
+        const newItem = pathToMediaItem(result.newPath);
+        setMedia((prev) => [...prev, newItem]);
+      } else if (result.error) {
+        setError(`Failed to duplicate file: ${result.error}`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to duplicate file');
+    }
+  }, [media]);
+
+  const handleDeleteFileItem = useCallback(async (mediaIndex: number) => {
+    if (!window.electronAPI) return;
+    try {
+      const item = media[mediaIndex];
+      const result = await window.electronAPI.deleteFile(item.path);
+      if (result.success) {
+        handleDeleteItem(mediaIndex);
+      } else if (result.error) {
+        setError(`Failed to delete file: ${result.error}`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to delete file');
+    }
+  }, [media, handleDeleteItem]);
+
+  const handleRenameItem = useCallback((mediaIndex: number) => {
+    setRenameItemIndex(mediaIndex);
+    setShowRenameModal(true);
+  }, []);
+
+  const handleRenameSubmit = useCallback(async (newName: string) => {
+    if (!window.electronAPI || renameItemIndex === null) return;
+    try {
+      const item = media[renameItemIndex];
+      const result = await window.electronAPI.renameFile(item.path, newName);
+      if (result.success && result.newPath) {
+        const newItem = pathToMediaItem(result.newPath);
+        setMedia((prev) => prev.map((m, i) => i === renameItemIndex ? newItem : m));
+      } else if (result.error) {
+        setError(`Failed to rename file: ${result.error}`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to rename file');
+    }
+  }, [media, renameItemIndex]);
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <AppHeader
@@ -276,6 +354,9 @@ export default function App() {
             onSelectItem={enterPlaylistMode}
             onDeleteItem={handleDeleteItem}
             onConvertItem={(index) => handleOpenConvertModal(media[index])}
+            onDuplicateItem={handleDuplicateItem}
+            onRenameItem={handleRenameItem}
+            onDeleteFileItem={handleDeleteFileItem}
             onReorder={handleReorder}
           />
         )}
@@ -299,6 +380,9 @@ export default function App() {
             onNext={handleNext}
             onBack={exitPlaylistMode}
             onSelectIndex={handleSelectInPlaylist}
+            onDuplicateItem={handleDuplicateItem}
+            onRenameItem={handleRenameItem}
+            onDeleteFileItem={handleDeleteFileItem}
             onDeleteItem={handleDeleteItem}
             onConvertItem={(index) => handleOpenConvertModal(media[index])}
             onReorder={handleReorder}
@@ -317,8 +401,21 @@ export default function App() {
       {showPreferencesModal && (
         <PreferencesModal
           startInFullscreen={startInFullscreen}
+          quitKey={quitKey}
           onClose={() => setShowPreferencesModal(false)}
           onToggleFullscreen={setStartInFullscreen}
+          onQuitKeyChange={setQuitKey}
+        />
+      )}
+
+      {showRenameModal && renameItemIndex !== null && (
+        <RenameModal
+          currentName={media[renameItemIndex].name}
+          onClose={() => {
+            setShowRenameModal(false);
+            setRenameItemIndex(null);
+          }}
+          onRename={handleRenameSubmit}
         />
       )}
     </div>

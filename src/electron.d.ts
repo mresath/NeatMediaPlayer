@@ -12,7 +12,11 @@ declare global {
       saveFileDialog: (defaultName: string) => Promise<string | null>;
       showInFolder: (filePath: string) => Promise<void>;
       convertFile: (inputPath: string, outputPath: string) => Promise<{ success: boolean; error?: string }>;
+      deleteFile: (filePath: string) => Promise<{ success: boolean; error?: string }>;
+      renameFile: (filePath: string, newName: string) => Promise<{ success: boolean; newPath?: string; error?: string }>;
+      duplicateFile: (filePath: string) => Promise<{ success: boolean; newPath?: string; error?: string }>;
       addRecentItem: (itemPath: string, type: 'file' | 'folder') => Promise<void>;
+      quitApp: () => void;
       scanFolder: (folderPath: string) => MediaItem[];
       onMenuCommand: (callback: (command: 'openFolder' | 'openFiles' | 'convertFile' | 'preferences' | 'openRecent', arg1?: string, arg2?: string) => void) => () => void;
     };

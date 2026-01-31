@@ -5,6 +5,9 @@ import {
   FolderOpen,
   Music,
   RefreshCw,
+  Copy,
+  Trash,
+  Edit,
 } from "lucide-react";
 import { toFileUrl } from "../lib/utils";
 import type { MediaItem } from "../electron";
@@ -15,6 +18,9 @@ type MediaCardProps = {
   onClick?: () => void;
   onDelete?: () => void;
   onConvert?: () => void;
+  onDuplicate?: () => void;
+  onRename?: () => void;
+  onDeleteFile?: () => void;
   onReorder?: (from: number, to: number) => void;
   isActive?: boolean;
 };
@@ -27,6 +33,9 @@ export function MediaCard({
   onClick,
   onDelete,
   onConvert,
+  onDuplicate,
+  onRename,
+  onDeleteFile,
   onReorder,
   isActive,
 }: MediaCardProps) {
@@ -134,6 +143,37 @@ export function MediaCard({
     [onDelete],
   );
 
+  const handleDuplicate = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setShowMenu(false);
+      if (onDuplicate) {
+        onDuplicate();
+      }
+    },
+    [onDuplicate],
+  );
+
+  const handleDeleteFile = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setShowMenu(false);
+      if (onDeleteFile && window.confirm(`Are you sure you want to permanently delete "${item.name}"? This cannot be undone.`)) {
+        onDeleteFile();
+      }
+    },
+    [onDeleteFile, item.name],
+  );
+  const handleRename = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setShowMenu(false);
+      if (onRename) {
+        await onRename();
+      }
+    },
+    [onRename],
+  );
   const content = (
     <>
       {onDelete && (
@@ -177,14 +217,53 @@ export function MediaCard({
                   <span>Convert File...</span>
                 </button>
               )}
+              {onDuplicate && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDuplicate(e);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                >
+                  <Copy className="h-4 w-4" />
+                  <span>Duplicate File</span>
+                </button>
+              )}
+              {onRename && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleRename(e);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                >
+                  <Edit className="h-4 w-4" />
+                  <span>Rename File</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleDelete}
                 className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash className="h-4 w-4" />
                 <span>Remove from List</span>
               </button>
+              {onDeleteFile && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDeleteFile(e);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-destructive hover:bg-surface transition"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>Delete File</span>
+                </button>
+              )}
             </div>
           )}
         </div>

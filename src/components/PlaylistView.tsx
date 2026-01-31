@@ -18,6 +18,9 @@ import {
   FolderOpen,
   Music,
   RefreshCw,
+  Copy,
+  Trash,
+  Edit,
   Gauge,
 } from 'lucide-react';
 import { toFileUrl } from '../lib/utils';
@@ -53,6 +56,9 @@ type PlaylistViewProps = {
   onSelectIndex: (orderIndex: number) => void;
   onDeleteItem: (mediaIndex: number) => void;
   onConvertItem: (mediaIndex: number) => void;
+  onDuplicateItem: (mediaIndex: number) => void;
+  onRenameItem: (mediaIndex: number) => void;
+  onDeleteFileItem: (mediaIndex: number) => void;
   onReorder: (from: number, to: number) => void;
 };
 
@@ -76,6 +82,9 @@ export function PlaylistView({
   onSelectIndex,
   onDeleteItem,
   onConvertItem,
+  onDuplicateItem,
+  onRenameItem,
+  onDeleteFileItem,
   onReorder,
 }: PlaylistViewProps) {
   const currentMediaIndex = playbackOrder[playbackIndex];
@@ -702,13 +711,51 @@ export function PlaylistView({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
+                            onDuplicateItem(mediaIndex);
+                            setOpenMenuIndex(null);
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Duplicate File</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRenameItem(mediaIndex);
+                            setOpenMenuIndex(null);
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                        >
+                          <Edit className="h-3.5 w-3.5" />
+                          <span>Rename File</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
                             onDeleteItem(mediaIndex);
                             setOpenMenuIndex(null);
                           }}
                           className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash className="h-3.5 w-3.5" />
                           <span>Remove from List</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (window.confirm(`Are you sure you want to permanently delete "${media[mediaIndex].name}"? This cannot be undone.`)) {
+                              onDeleteFileItem(mediaIndex);
+                            }
+                            setOpenMenuIndex(null);
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-destructive hover:bg-surface transition"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Delete File</span>
                         </button>
                       </div>
                     )}

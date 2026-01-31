@@ -3,10 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, unlinkSync, copyFile, rename } from 'node:fs';
 import ffmpegPath from 'ffmpeg-static';
 
 const execAsync = promisify(exec);
+const copyFileAsync = promisify(copyFile);
+const renameAsync = promisify(rename);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let recentItems = [];
@@ -187,6 +189,10 @@ function createWindow() {
   });
 }
 
+ipcMain.on('app:quit', () => {
+  app.quit();
+});
+
 ipcMain.handle('recent:add', (event, itemPath, type) => {
   addRecentItem(itemPath, type);
   const win = BrowserWindow.getFocusedWindow();
@@ -219,6 +225,60 @@ ipcMain.handle('file:showInFolder', async (event, filePath) => {
   shell.showItemInFolder(filePath);
 });
 
+ipcMain.handle('file:delete', async (event, filePath) => {
+  try {
+    if (!existsSync(filePath)) {
+      return { success: false, error: 'File not found' };
+    }
+    unlinkSync(filePath);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('file:rename', async (event, filePath, newName) => {
+  try {
+    if (!existsSync(filePath)) {
+      return { success: false, error: 'File not found' };
+    }
+    
+    const parsedPath = path.parse(filePath);
+    const newPath = path.join(parsedPath.dir, newName);
+    
+    if (existsSync(newPath)) {
+      return { success: false, error: 'A file with that name already exists' };
+    }
+    
+    await renameAsync(filePath, newPath);
+    return { success: true, newPath };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('file:duplicate', async (event, filePath) => {
+  try {
+    if (!existsSync(filePath)) {
+      return { success: false, error: 'File not found' };
+    }
+    
+    const parsedPath = path.parse(filePath);
+    let counter = 1;
+    let newPath;
+    
+    do {
+      newPath = path.join(parsedPath.dir, `${parsedPath.name} (${counter})${parsedPath.ext}`);
+      counter++;
+    } while (existsSync(newPath));
+    
+    await copyFileAsync(filePath, newPath);
+    return { success: true, newPath };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
 ipcMain.handle('dialog:saveFile', async (event, defaultName) => {
   const result = await dialog.showSaveDialog({
     title: 'Save converted file',
@@ -243,6 +303,7 @@ ipcMain.handle('file:convert', async (event, inputPath, outputPath) => {
 });
 
 app.whenReady().then(() => {
+  app.name = 'Neat Media Player';
   loadRecentItems();
   createWindow();
 
