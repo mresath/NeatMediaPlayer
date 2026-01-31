@@ -3,7 +3,7 @@
   "description": "A simple, elegant, lightweight and portable media player built with Electron and React.",
   "author": "mresath",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "main": "main.js",
   "scripts": {
@@ -18,6 +18,7 @@
   "build": {
     "appId": "com.nmp.app",
     "productName": "Neat Media Player",
+    "artifactName": "NeatMediaPlayer.${ext}",
     "directories": {
       "output": "dist"
     },
