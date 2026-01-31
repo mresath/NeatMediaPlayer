@@ -4,5 +4,6 @@ export { MediaCard } from './MediaCard';
 export { MediaGrid } from './MediaGrid';
 export { PlaylistView } from './PlaylistView';
 export { ConvertFileModal } from './ConvertFileModal';
+export { CombineFilesModal } from './CombineFilesModal';
 export { PreferencesModal } from './PreferencesModal';
 export { RenameModal } from './RenameModal';

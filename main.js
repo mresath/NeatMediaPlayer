@@ -130,6 +130,10 @@ function createMenu(win) {
         {
           label: 'Convert File...',
           click: () => win.webContents.send('menu:convertFile')
+        },
+        {
+          label: 'Combine Files...',
+          click: () => win.webContents.send('menu:combineFiles')
         }
       ]
     },
@@ -296,6 +300,26 @@ ipcMain.handle('file:convert', async (event, inputPath, outputPath) => {
   try {
     // Use the bundled ffmpeg binary from ffmpeg-static
     await execAsync(`"${ffmpegPath}" -i "${inputPath}" "${outputPath}"`);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('file:combine', async (event, inputPaths, outputPath) => {
+  try {
+    // Create a temporary file list for ffmpeg concat demuxer
+    const listFilePath = path.join(app.getPath('temp'), `concat-${Date.now()}.txt`);
+    const fileListContent = inputPaths.map(p => `file '${p.replace(/'/g, "'\\''")}'
+`).join('');
+    writeFileSync(listFilePath, fileListContent, 'utf8');
+    
+    // Use ffmpeg concat demuxer to combine files
+    await execAsync(`"${ffmpegPath}" -f concat -safe 0 -i "${listFilePath}" -c copy "${outputPath}"`);
+    
+    // Clean up the temporary file list
+    try { unlinkSync(listFilePath); } catch (e) { /* ignore */ }
+    
     return { success: true };
   } catch (error) {
     return { success: false, error: error.message };

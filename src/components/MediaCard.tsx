@@ -5,6 +5,7 @@ import {
   FolderOpen,
   Music,
   RefreshCw,
+  Merge,
   Copy,
   Trash,
   Edit,
@@ -18,6 +19,7 @@ type MediaCardProps = {
   onClick?: () => void;
   onDelete?: () => void;
   onConvert?: () => void;
+  onCombine?: () => void;
   onDuplicate?: () => void;
   onRename?: () => void;
   onDeleteFile?: () => void;
@@ -33,6 +35,7 @@ export function MediaCard({
   onClick,
   onDelete,
   onConvert,
+  onCombine,
   onDuplicate,
   onRename,
   onDeleteFile,
@@ -215,6 +218,20 @@ export function MediaCard({
                 >
                   <RefreshCw className="h-4 w-4" />
                   <span>Convert File...</span>
+                </button>
+              )}
+              {onCombine && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCombine();
+                    setShowMenu(false);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                >
+                  <Merge className="h-4 w-4" />
+                  <span>Combine With...</span>
                 </button>
               )}
               {onDuplicate && (

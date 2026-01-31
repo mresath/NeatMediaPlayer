@@ -18,6 +18,7 @@ import {
   FolderOpen,
   Music,
   RefreshCw,
+  Merge,
   Copy,
   Trash,
   Edit,
@@ -56,6 +57,7 @@ type PlaylistViewProps = {
   onSelectIndex: (orderIndex: number) => void;
   onDeleteItem: (mediaIndex: number) => void;
   onConvertItem: (mediaIndex: number) => void;
+  onCombineItem: (mediaIndex: number) => void;
   onDuplicateItem: (mediaIndex: number) => void;
   onRenameItem: (mediaIndex: number) => void;
   onDeleteFileItem: (mediaIndex: number) => void;
@@ -82,6 +84,7 @@ export function PlaylistView({
   onSelectIndex,
   onDeleteItem,
   onConvertItem,
+  onCombineItem,
   onDuplicateItem,
   onRenameItem,
   onDeleteFileItem,
@@ -723,6 +726,18 @@ export function PlaylistView({
                             >
                               <RefreshCw className="h-3.5 w-3.5" />
                               <span>Convert File...</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onCombineItem(mediaIndex);
+                                setOpenMenuIndex(null);
+                              }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-foreground hover:bg-surface transition"
+                            >
+                              <Merge className="h-3.5 w-3.5" />
+                              <span>Combine With...</span>
                             </button>
                             <button
                               type="button"

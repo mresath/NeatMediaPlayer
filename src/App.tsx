@@ -14,6 +14,7 @@ import {
   MediaGrid,
   PlaylistView,
   ConvertFileModal,
+  CombineFilesModal,
   PreferencesModal,
   RenameModal,
 } from './components';
@@ -48,9 +49,11 @@ export default function App() {
     return saved || 'q';
   });
   const [showConvertModal, setShowConvertModal] = useState(false);
+  const [showCombineModal, setShowCombineModal] = useState(false);
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [convertFileInitial, setConvertFileInitial] = useState<MediaItem | null>(null);
+  const [combineFileInitial, setCombineFileInitial] = useState<MediaItem | null>(null);
   const [renameItemIndex, setRenameItemIndex] = useState<number | null>(null);
 
   useEffect(() => {
@@ -139,7 +142,7 @@ export default function App() {
   useEffect(() => {
     if (window.electronAPI) {
       const handleMenuCommand = (
-        command: 'openFolder' | 'openFiles' | 'convertFile' | 'preferences' | 'openRecent',
+        command: 'openFolder' | 'openFiles' | 'convertFile' | 'combineFiles' | 'preferences' | 'openRecent',
         arg1?: string,
         arg2?: string
       ) => {
@@ -149,6 +152,8 @@ export default function App() {
           handleOpenFile();
         } else if (command === 'convertFile') {
           handleOpenConvertModal();
+        } else if (command === 'combineFiles') {
+          handleOpenCombineModal();
         } else if (command === 'preferences') {
           setShowPreferencesModal(true);
         } else if (command === 'openRecent' && arg1 && arg2) {
@@ -277,6 +282,21 @@ export default function App() {
     setMedia((prev) => [...prev, newItem]);
   }, []);
 
+  const handleOpenCombineModal = useCallback((file: MediaItem | null = null) => {
+    setCombineFileInitial(file);
+    setShowCombineModal(true);
+  }, []);
+
+  const handleCloseCombineModal = useCallback(() => {
+    setShowCombineModal(false);
+    setCombineFileInitial(null);
+  }, []);
+
+  const handleCombineComplete = useCallback((outputPath: string) => {
+    const newItem = pathToMediaItem(outputPath);
+    setMedia((prev) => [...prev, newItem]);
+  }, []);
+
   const handleDuplicateItem = useCallback(async (mediaIndex: number) => {
     if (!window.electronAPI) return;
     try {
@@ -354,6 +374,7 @@ export default function App() {
             onSelectItem={enterPlaylistMode}
             onDeleteItem={handleDeleteItem}
             onConvertItem={(index) => handleOpenConvertModal(media[index])}
+            onCombineItem={(index) => handleOpenCombineModal(media[index])}
             onDuplicateItem={handleDuplicateItem}
             onRenameItem={handleRenameItem}
             onDeleteFileItem={handleDeleteFileItem}
@@ -385,6 +406,7 @@ export default function App() {
             onDeleteFileItem={handleDeleteFileItem}
             onDeleteItem={handleDeleteItem}
             onConvertItem={(index) => handleOpenConvertModal(media[index])}
+            onCombineItem={(index) => handleOpenCombineModal(media[index])}
             onReorder={handleReorder}
           />
         )}
@@ -395,6 +417,14 @@ export default function App() {
           initialFile={convertFileInitial}
           onClose={handleCloseConvertModal}
           onConvert={handleConvertComplete}
+        />
+      )}
+
+      {showCombineModal && (
+        <CombineFilesModal
+          initialFile={combineFileInitial}
+          onClose={handleCloseCombineModal}
+          onCombine={handleCombineComplete}
         />
       )}
 

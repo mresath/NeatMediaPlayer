@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveFileDialog: (defaultName) => ipcRenderer.invoke('dialog:saveFile', defaultName),
   showInFolder: (filePath) => ipcRenderer.invoke('file:showInFolder', filePath),
   convertFile: (inputPath, outputPath) => ipcRenderer.invoke('file:convert', inputPath, outputPath),
+  combineFiles: (inputPaths, outputPath) => ipcRenderer.invoke('file:combine', inputPaths, outputPath),
   deleteFile: (filePath) => ipcRenderer.invoke('file:delete', filePath),
   renameFile: (filePath, newName) => ipcRenderer.invoke('file:rename', filePath, newName),
   duplicateFile: (filePath) => ipcRenderer.invoke('file:duplicate', filePath),
@@ -27,12 +28,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const openFolderHandler = () => callback('openFolder');
     const openFilesHandler = () => callback('openFiles');
     const convertFileHandler = () => callback('convertFile');
+    const combineFilesHandler = () => callback('combineFiles');
     const preferencesHandler = () => callback('preferences');
     const openRecentHandler = (event, itemPath, type) => callback('openRecent', itemPath, type);
     
     ipcRenderer.on('menu:openFolder', openFolderHandler);
     ipcRenderer.on('menu:openFiles', openFilesHandler);
     ipcRenderer.on('menu:convertFile', convertFileHandler);
+    ipcRenderer.on('menu:combineFiles', combineFilesHandler);
     ipcRenderer.on('menu:preferences', preferencesHandler);
     ipcRenderer.on('menu:openRecent', openRecentHandler);
     
@@ -41,6 +44,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('menu:openFolder', openFolderHandler);
       ipcRenderer.removeListener('menu:openFiles', openFilesHandler);
       ipcRenderer.removeListener('menu:convertFile', convertFileHandler);
+      ipcRenderer.removeListener('menu:combineFiles', combineFilesHandler);
       ipcRenderer.removeListener('menu:preferences', preferencesHandler);
       ipcRenderer.removeListener('menu:openRecent', openRecentHandler);
     };
