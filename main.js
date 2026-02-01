@@ -6,6 +6,8 @@ import { promisify } from 'node:util';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, unlinkSync, copyFile, rename } from 'node:fs';
 import ffmpegPath from 'ffmpeg-static';
 
+const extensions = ['mp4', 'webm', 'mkv', 'm4v', 'gif', 'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'];
+
 const execAsync = promisify(exec);
 const copyFileAsync = promisify(copyFile);
 const renameAsync = promisify(rename);
@@ -268,7 +270,7 @@ ipcMain.handle('dialog:openFile', async () => {
     properties: ['openFile', 'multiSelections', 'showHiddenFiles', 'dontAddToRecent'],
     title: 'Select media file(s)',
     filters: [
-      { name: 'Media', extensions: ['mp4', 'webm', 'mkv', 'gif', 'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'] },
+      { name: 'Media', extensions},
       { name: 'All files', extensions: ['*'] },
     ],
   });
@@ -363,7 +365,7 @@ ipcMain.handle('dialog:saveFile', async (event, defaultName) => {
     title: 'Save converted file',
     defaultPath: defaultName,
     filters: [
-      { name: 'Media', extensions: ['mp4', 'webm', 'mkv', 'gif', 'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'] },
+      { name: 'Media', extensions },
       { name: 'All files', extensions: ['*'] },
     ],
   });
