@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, unlinkSync, copyFile, rename } from 'node:fs';
 import ffmpegPath from 'ffmpeg-static';
 
-const extensions = ['mp4', 'webm', 'mkv', 'm4v', 'gif', 'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'];
+const extensions = ['mp4', 'webm', 'mkv', 'm4v', 'mpeg', 'gif', 'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'];
 
 const execAsync = promisify(exec);
 const copyFileAsync = promisify(copyFile);

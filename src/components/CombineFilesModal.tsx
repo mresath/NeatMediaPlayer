@@ -12,6 +12,7 @@ const OUTPUT_FORMATS = [
   { value: 'mp4', label: 'MP4 Video', type: 'video' },
   { value: 'webm', label: 'WebM Video', type: 'video' },
   { value: 'mkv', label: 'MKV Video', type: 'video' },
+  { value: 'mpeg', label: 'MPEG Video', type: 'video' },
   { value: 'mp3', label: 'MP3 Audio', type: 'audio' },
   { value: 'wav', label: 'WAV Audio', type: 'audio' },
   { value: 'ogg', label: 'OGG Audio', type: 'audio' },
@@ -61,7 +62,7 @@ export function CombineFilesModal({ initialFile, onClose, onCombine }: CombineFi
         const newFiles: MediaItem[] = paths.map(path => {
           const name = path.split(/[\\/]/).pop() || path;
           let type: 'video' | 'image' | 'audio';
-          if (/\.(mp4|webm|mkv)$/i.test(name)) type = 'video';
+          if (/\.(mp4|webm|mkv|mpeg|m4v)$/i.test(name)) type = 'video';
           else if (/\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(name)) type = 'audio';
           else type = 'image';
           return { name, path, type };
